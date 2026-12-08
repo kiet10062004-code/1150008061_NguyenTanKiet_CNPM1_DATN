@@ -3,8 +3,6 @@ const BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
 if (!BASE_URL) {
   console.error(
-    "Chưa khai báo VITE_API_BASE_URL trong file .env. " +
-    "Hãy copy .env.example thành .env và điền địa chỉ backend."
   );
 }
 

@@ -386,7 +386,6 @@ export default function DangKyMonHoc() {
               <option value="tat_ca">Tất cả</option>
               <option value="con_cho">Có lớp còn chỗ</option>
               <option value="hoc_lai">Môn học lại</option>
-              <option value="cai_thien">Học cải thiện</option>
             </select>
             <label className="filter-check">
               <input type="checkbox" checked={chiConCho} onChange={(e) => setChiConCho(e.target.checked)} />

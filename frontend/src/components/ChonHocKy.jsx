@@ -20,7 +20,7 @@ export default function ChonHocKy({ onXem }) {
         if (macDinh) {
           setLoai(String(macDinh.loai));
           setNamHoc(macDinh.nam_hoc);
-          onXem(macDinh.id);
+          onXem(macDinh.id, macDinh.ten_hien_thi);
         }
       })
       .catch((err) => { if (conHieuLuc) setLoi(err.message || "Không tải được danh sách học kỳ."); })
@@ -34,7 +34,7 @@ export default function ChonHocKy({ onXem }) {
   function xuLyXem() {
     if (!hocKyTimThay) return;
     setLoi(null);
-    onXem(hocKyTimThay.id);
+    onXem(hocKyTimThay.id, hocKyTimThay.ten_hien_thi);
   }
 
   if (dangTai) return <div className="hocky-selector-loading">Đang tải danh sách học kỳ…</div>;

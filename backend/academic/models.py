@@ -51,7 +51,6 @@ class MonHoc(models.Model):
 
 
 class PhuongAnThoiKhoaBieu(models.Model):
-    """Phương án xếp lịch của sinh viên; chỉ là bản nháp, không tự đăng ký lớp."""
     sinh_vien = models.ForeignKey(
         "SinhVien", on_delete=models.CASCADE, related_name="phuong_an_thoi_khoa_bieu"
     )
@@ -192,7 +191,6 @@ class DangKy(models.Model):
 
 
 class LichSuHocTap(models.Model):
-    """Kết quả học tập độc lập với lớp học phần; hỗ trợ nhập lịch sử từ hệ thống cũ."""
     NGUON_CHOICES = [
         ("nhap_truc_tiep", "Lịch sử nhập bổ sung cũ"),
         ("dang_ky_cu", "Chuyển từ đăng ký cũ"),

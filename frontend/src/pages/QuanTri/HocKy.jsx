@@ -47,13 +47,13 @@ export default function QuanTriHocKy() {
             { value: "true", label: "Đã chốt" },
           ],
         },
-                {
-          name: "cho_phep_cai_thien", label: "Cho phép đăng ký học cải thiện", type: "select", required: true,
-          options: [
-            { value: "true", label: "Cho phép" },
-            { value: "false", label: "Không cho phép" },
-          ],
-        },
+                // {
+          // name: "cho_phep_cai_thien", label: "Cho phép đăng ký học cải thiện", type: "select", required: true,
+          // options: [
+          //   { value: "true", label: "Cho phép" },
+          //   { value: "false", label: "Không cho phép" },
+          // ],
+        // },
       ]}
     />
   );

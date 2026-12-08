@@ -22,7 +22,6 @@ export function dangKyLopHocPhan(lopHocPhanId) {
   });
 }
 
-/** Đăng ký nhiều lớp cùng lúc: hoặc thành công tất cả, hoặc không lớp nào được đăng ký. */
 export function dangKyHangLoat(danhSachIdLop) {
   return apiClient("/academic/dang-ky/hang-loat/", {
     method: "POST",
@@ -93,7 +92,17 @@ export function capNhatDiemDangKy(dangKyId, diemTongKet) {
     body: JSON.stringify({ diem_tong_ket: diemTongKet }),
   });
 }
-
+export function capNhatDiemHangLoat(lopId, danhSach) {
+  return apiClient(
+    `/academic/giang-vien/lop-nhap-diem/${lopId}/diem-hang-loat/`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        danh_sach: danhSach,
+      }),
+    }
+  );
+}
 export function layKetQuaDangKy(hocKyId, params = {}) {
   const queryParams = new URLSearchParams(params);
   if (hocKyId) queryParams.set("hoc_ky", String(hocKyId));
@@ -132,6 +141,16 @@ export function layMonHocDaHoc(hocKyId) {
   const query = hocKyId ? `?hoc_ky=${encodeURIComponent(hocKyId)}` : "";
   return apiClient(`/academic/mon-hoc-da-hoc/${query}`);
 }
+
+export function taoSinhVienHangLoat(danhSach) {
+  return apiClient("/academic/quan-tri/sinh-vien/hang-loat/", {
+    method: "POST",
+    body: JSON.stringify({
+      sinh_vien: danhSach,
+    }),
+  });
+}
+
 export const quanTriApi = {
   layDanhSach: (loai, params = null) => {
     const query = params ? `?${new URLSearchParams(params).toString()}` : "";
@@ -148,3 +167,13 @@ export function traCuuMonDaHoc(mssv) {
   return apiClient(`/academic/quan-tri/tra-cuu-mon-da-hoc/?mssv=${encodeURIComponent(mssv)}`);
 }
 
+
+export function taoLopHocPhanHangLoat(hocKyId, danhSach) {
+  return apiClient("/academic/quan-tri/lop-hoc-phan/hang-loat/", {
+    method: "POST",
+    body: JSON.stringify({
+      hoc_ky: hocKyId,
+      lop_hoc_phan: danhSach,
+    }),
+  });
+}

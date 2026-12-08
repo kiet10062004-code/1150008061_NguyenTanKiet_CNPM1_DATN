@@ -64,7 +64,6 @@ export default function QuanTriTongQuan() {
         </div>
       </div>
 
-      {/* Thống kê chung */}
       <section className="admin-overview-stats">
         {cacThongKe.map((item) => (
           <div className="admin-overview-stat" key={item.label}>
@@ -75,7 +74,6 @@ export default function QuanTriTongQuan() {
         ))}
       </section>
 
-      {/* Thông tin học kỳ */}
       <section className="panel admin-overview-term">
         <div className="admin-overview-term-header">
           <div>
@@ -127,7 +125,6 @@ export default function QuanTriTongQuan() {
         </div>
       </section>
 
-      {/* Lớp gần đầy chỗ */}
       <section className="panel admin-overview-capacity">
         <div className="admin-overview-section-header">
           <div>

@@ -101,8 +101,6 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 .page-header h1 { font-size: 24px; font-weight: 700; margin: 0; }
 .page-header .meta { font-size: 13px; color: var(--ink-soft); }
 
-/* .login-screen { min-height: 100vh; display: grid; grid-template-columns: 1.1fr 1fr; }
-@media (max-width: 860px) { .login-screen { grid-template-columns: 1fr; } .login-visual { display: none; } } */
 
 .login-visual {
   position: relative;
@@ -944,9 +942,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .history-semester-field select { min-width: 0; max-width: none; }
   .history-filters { grid-template-columns: 1fr; }
 }
-/* =========================================
-   GIAO DIỆN CHUNG CHO 4 NHÓM NGƯỜI DÙNG
-========================================= */
+
 
 .app-layout {
   display: flex;
@@ -955,7 +951,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   background: var(--paper);
 }
 
-/* Header chung */
 
 .app-layout .navbar {
   min-height: 60px;
@@ -1030,7 +1025,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   border-color: var(--ink);
 }
 
-/* Khu vực Sidebar và nội dung */
 
 .app-layout-body {
   display: flex;
@@ -1060,7 +1054,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   border-right: 1px solid rgba(255, 255, 255, 0.04);
 }
 
-/* Menu nhóm */
 
 .app-layout .role-group-label {
   display: block;
@@ -1078,7 +1071,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   margin-top: 2px;
 }
 
-/* Các liên kết Sidebar */
 
 .app-layout .role-nav-link {
   display: block;
@@ -1106,7 +1098,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-weight: 700;
 }
 
-/* Nội dung chính */
 
 .app-layout .shell-content {
   flex: 1;
@@ -1114,16 +1105,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   background: var(--paper);
 }
 
-/* Giữ khoảng cách nội dung các trang quản trị */
 
 .app-layout .admin-content {
   padding: 28px 36px;
   min-width: 0;
 }
 
-/* =========================================
-   RESPONSIVE - TABLET
-========================================= */
+
 
 @media (max-width: 900px) {
   .app-layout-body {
@@ -1180,9 +1168,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   }
 }
 
-/* =========================================
-   RESPONSIVE - MOBILE
-========================================= */
 
 @media (max-width: 680px) {
   .app-layout .navbar {
@@ -1616,7 +1601,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-size: 13px;
 }
 
-/* Thẻ thống kê */
 
 .grade-stats {
   display: grid;
@@ -1686,7 +1670,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-size: 10px;
 }
 
-/* Danh sách lớp */
 
 .grade-class-panel,
 .grade-detail-panel {
@@ -1895,7 +1878,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-size: 11px;
 }
 
-/* Khu vực chi tiết và nhập điểm */
 
 .grade-detail-heading {
   display: flex;
@@ -2117,7 +2099,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   cursor: not-allowed;
 }
 
-/* Responsive */
 
 @media (max-width: 1100px) {
   .grade-stats {
@@ -2243,7 +2224,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   }
 }
 
-/* ===== TRANG TỔNG QUAN QUẢN TRỊ ===== */
 
 .admin-overview {
   display: flex;
@@ -2276,7 +2256,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-size: 14px;
 }
 
-/* Thẻ thống kê */
 
 .admin-overview-stats {
   display: grid;
@@ -2313,7 +2292,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-size: 12px;
 }
 
-/* Học kỳ hiện tại */
 
 .admin-overview-term {
   padding: 22px;
@@ -2409,7 +2387,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-weight: 600;
 }
 
-/* Lớp sắp đầy */
 
 .admin-overview-capacity {
   padding: 22px;
@@ -2501,7 +2478,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-weight: 600;
 }
 
-/* Màn hình nhỏ */
 
 @media (max-width: 900px) {
   .admin-overview-term-stats {
@@ -2547,5 +2523,121 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
   .admin-overview-section-header {
     align-items: flex-start;
+  }
+}
+
+.grade-detail-panel {
+  scroll-margin-top: 24px;
+}
+
+.grade-student-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.grade-student-heading {
+  flex: 1;
+  min-width: 180px;
+}
+
+.grade-student-heading h3 {
+  margin: 0 0 5px;
+}
+
+.grade-student-heading p {
+  margin: 0;
+}
+
+.grade-student-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.grade-student-search {
+  width: 230px;
+  max-width: 100%;
+}
+
+.grade-bulk-save-btn {
+  min-height: 42px;
+  padding: 0 19px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px solid #203b30;
+  border-radius: 9px;
+  background: #203b30;
+  color: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
+}
+
+.grade-bulk-save-btn:hover:not(:disabled) {
+  background: #2d5141;
+  border-color: #2d5141;
+  box-shadow: 0 4px 12px rgba(32, 59, 48, 0.16);
+  transform: translateY(-1px);
+}
+
+.grade-bulk-save-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.grade-bulk-save-btn:focus-visible {
+  outline: 3px solid rgba(45, 81, 65, 0.25);
+  outline-offset: 3px;
+}
+
+.grade-bulk-save-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
+.grade-save-icon {
+  width: 17px;
+  height: 17px;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.grade-save-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+@media (max-width: 640px) {
+  .grade-student-toolbar {
+    align-items: stretch;
+  }
+
+  .grade-student-actions {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .grade-student-search {
+    width: 100%;
+  }
+
+  .grade-bulk-save-btn {
+    width: 100%;
   }
 }

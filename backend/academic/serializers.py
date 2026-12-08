@@ -10,15 +10,13 @@ from .models import (
 
 
 def _lay_gia_tri(serializer, attrs, ten):
-    """Giá trị mới nếu có trong request (PATCH một phần), ngược lại lấy từ bản ghi hiện tại."""
     if ten in attrs:
         return attrs[ten]
     return getattr(serializer.instance, ten, None)
 
 
-# ======================================================================
-# Học kỳ
-# ======================================================================
+
+
 class HocKySerializer(serializers.ModelSerializer):
     ten_hien_thi = serializers.SerializerMethodField()
 
@@ -26,9 +24,15 @@ class HocKySerializer(serializers.ModelSerializer):
         model = HocKy
         fields = [
             "id", "loai", "nam_hoc", "ngay_bat_dau", "ngay_ket_thuc",
-            "dang_mo_dang_ky", "tin_chi_toi_da", "gio_mo_dang_ky", "gio_dong_dang_ky",
+            "dang_mo_dang_ky", "tin_chi_toi_da",
+            "gio_mo_dang_ky", "gio_dong_dang_ky",
             "da_xu_ly_dong", "cho_phep_cai_thien", "ten_hien_thi",
         ]
+
+        read_only_fields = [
+            "da_xu_ly_dong",
+        ]
+
         validators = [
             UniqueTogetherValidator(
                 queryset=HocKy.objects.all(),
@@ -41,7 +45,6 @@ class HocKySerializer(serializers.ModelSerializer):
         return str(obj)
 
     def to_internal_value(self, data):
-        # Form gửi chuỗi rỗng "" cho ô để trống -> đổi thành None / bỏ qua cho khỏi báo lỗi định dạng
         if hasattr(data, "items"):
             data = {k: v for k, v in data.items()}
             for k in ("ngay_bat_dau", "ngay_ket_thuc", "gio_mo_dang_ky", "gio_dong_dang_ky"):
@@ -51,47 +54,110 @@ class HocKySerializer(serializers.ModelSerializer):
                 data.pop("da_xu_ly_dong")
         return super().to_internal_value(data)
 
+
     def validate(self, attrs):
         lay = lambda k: _lay_gia_tri(self, attrs, k)
+
         now = timezone.now()
-        mo, dong = lay("gio_mo_dang_ky"), lay("gio_dong_dang_ky")
-        bat_dau, ket_thuc = lay("ngay_bat_dau"), lay("ngay_ket_thuc")
+        mo = lay("gio_mo_dang_ky")
+        dong = lay("gio_dong_dang_ky")
+        bat_dau = lay("ngay_bat_dau")
+        ket_thuc = lay("ngay_ket_thuc")
         tin_chi = lay("tin_chi_toi_da")
 
         if tin_chi is not None and tin_chi < 1:
-            raise serializers.ValidationError({"tin_chi_toi_da": "Giới hạn tín chỉ phải từ 1 trở lên."})
-        if mo and dong and mo >= dong:
-            raise serializers.ValidationError({"gio_dong_dang_ky": "Giờ đóng đăng ký phải sau giờ mở đăng ký."})
+            raise serializers.ValidationError({
+                "tin_chi_toi_da": "Giới hạn tín chỉ phải từ 1 trở lên."
+            })
+
         if bat_dau and ket_thuc and bat_dau > ket_thuc:
-            raise serializers.ValidationError({"ngay_ket_thuc": "Ngày kết thúc phải sau ngày bắt đầu."})
+            raise serializers.ValidationError({
+                "ngay_ket_thuc": "Ngày kết thúc phải sau ngày bắt đầu."
+            })
 
-        if lay("dang_mo_dang_ky"):
+        dang_mo = lay("dang_mo_dang_ky")
+
+        if dang_mo:
+            if not mo:
+                raise serializers.ValidationError({
+                    "gio_mo_dang_ky": "Vui lòng nhập thời gian mở đăng ký."
+                })
+
+            if not dong:
+                raise serializers.ValidationError({
+                    "gio_dong_dang_ky": "Vui lòng nhập thời gian đóng đăng ký."
+                })
+
+        if bool(mo) != bool(dong):
+            raise serializers.ValidationError({
+                "gio_mo_dang_ky": "Cần nhập đầy đủ thời gian mở và đóng đăng ký."
+            })
+
+        if mo and dong:
+            if mo >= dong:
+                raise serializers.ValidationError({
+                    "gio_dong_dang_ky": "Giờ đóng đăng ký phải sau giờ mở đăng ký."
+                })
+
+            hoc_ky_trung = HocKy.objects.filter(
+                da_xu_ly_dong=False,
+                gio_mo_dang_ky__lt=dong,
+                gio_dong_dang_ky__gt=mo,
+            )
+
+            if self.instance:
+                hoc_ky_trung = hoc_ky_trung.exclude(
+                    pk=self.instance.pk
+                )
+
+            if hoc_ky_trung.exists():
+                if self.instance is None and dang_mo:
+                    hoc_ky_trung = hoc_ky_trung.exclude(
+                        dang_mo_dang_ky=True
+                    )
+
+                if hoc_ky_trung.exists():
+                    raise serializers.ValidationError({
+                        "gio_mo_dang_ky": "Thời gian đăng ký bị trùng với một học kỳ khác."
+                    })
+
+        if dang_mo:
             if lay("da_xu_ly_dong"):
-                raise serializers.ValidationError(
-                    {"dang_mo_dang_ky": "Học kỳ đã chốt đăng ký, không thể mở lại. Hãy tạo học kỳ mới."}
-                )
-            if not (mo and dong):
-                raise serializers.ValidationError(
-                    {"dang_mo_dang_ky": "Cần nhập thời gian mở và đóng đăng ký trước khi mở học kỳ."}
-                )
-            if dong <= now:
-                raise serializers.ValidationError(
-                    {"gio_dong_dang_ky": "Giờ đóng đăng ký đã qua, học kỳ sẽ bị đóng ngay. Hãy chọn thời điểm trong tương lai."}
-                )
+                raise serializers.ValidationError({
+                    "dang_mo_dang_ky": "Học kỳ đã chốt đăng ký, không thể mở lại. Hãy tạo học kỳ mới."
+                })
 
-        # Không cho "gia hạn" một học kỳ đã chốt (lớp thiếu sĩ số đã bị hủy, không khôi phục được)
-        if self.instance and self.instance.da_xu_ly_dong and attrs.get("gio_dong_dang_ky"):
-            moi = attrs["gio_dong_dang_ky"]
-            if moi > now and moi != self.instance.gio_dong_dang_ky:
-                raise serializers.ValidationError(
-                    {"gio_dong_dang_ky": "Học kỳ đã chốt đăng ký, không thể gia hạn. Hãy tạo học kỳ mới."}
-                )
+            if dong <= now:
+                raise serializers.ValidationError({
+                    "gio_dong_dang_ky": "Giờ đóng đăng ký đã qua. Hãy chọn thời điểm trong tương lai."
+                })
+
+        if self.instance and self.instance.da_xu_ly_dong:
+            if (
+                mo != self.instance.gio_mo_dang_ky
+                or dong != self.instance.gio_dong_dang_ky
+            ):
+                raise serializers.ValidationError({
+                    "gio_dong_dang_ky": (
+                        "Học kỳ đã chốt đăng ký, không thể thay đổi thời gian. "
+                        "Hãy tạo học kỳ mới."
+                    )
+                })
+
+        if (
+            self.instance
+            and self.instance.dang_mo_dang_ky
+            and mo != self.instance.gio_mo_dang_ky
+        ):
+            raise serializers.ValidationError({
+                "gio_mo_dang_ky": "Không thể thay đổi giờ mở của học kỳ đang mở."
+            })
+
         return attrs
 
 
-# ======================================================================
-# Phần sinh viên xem (chỉ đọc)
-# ======================================================================
+
+
 class LopHocPhanSerializer(serializers.ModelSerializer):
     ma_mon = serializers.CharField(source="mon_hoc.ma_mon", read_only=True)
     ten_mon = serializers.CharField(source="mon_hoc.ten_mon", read_only=True)
@@ -167,18 +233,37 @@ class DangKySerializer(serializers.ModelSerializer):
         )
 
 
+
 class DangKyQuanTriSerializer(serializers.ModelSerializer):
-    lop_hoc_phan_detail = LopHocPhanSerializer(source="lop_hoc_phan", read_only=True)
-    mssv = serializers.CharField(source="sinh_vien.mssv", read_only=True)
-    ten_sinh_vien = serializers.CharField(source="sinh_vien.ho_ten", read_only=True)
+    lop_hoc_phan_detail = LopHocPhanSerializer(
+        source="lop_hoc_phan",
+        read_only=True
+    )
+
+    mssv = serializers.CharField(
+        source="sinh_vien.mssv",
+        read_only=True
+    )
+
+    ten_sinh_vien = serializers.CharField(
+        source="sinh_vien.ho_ten",
+        read_only=True
+    )
 
     class Meta:
         model = DangKy
-        fields = ["id", "mssv", "ten_sinh_vien", "lop_hoc_phan", "lop_hoc_phan_detail", "ngay_dang_ky", "diem_tong_ket", "da_dat"]
-        # Cán bộ đào tạo chỉ tra cứu kết quả; điểm và trạng thái chỉ được ghi qua chức năng nhập điểm của giảng viên.
-        read_only_fields = ["lop_hoc_phan", "ngay_dang_ky", "diem_tong_ket", "da_dat"]
-
-
+        fields = [
+            "id",
+            "mssv",
+            "ten_sinh_vien",
+            "lop_hoc_phan",
+            "lop_hoc_phan_detail",
+            "ngay_dang_ky",
+            "diem_tong_ket",
+            "da_dat",
+        ]
+        read_only_fields = fields
+        
 class ThongTinCaNhanSerializer(serializers.ModelSerializer):
     ho_ten = serializers.SerializerMethodField()
     vai_tro = serializers.SerializerMethodField()
@@ -208,9 +293,7 @@ class ThongTinCaNhanSerializer(serializers.ModelSerializer):
         return "khac"
 
 
-# ======================================================================
-# Phần quản trị (CRUD đầy đủ)
-# ======================================================================
+
 class PhongHocSerializer(serializers.ModelSerializer):
     class Meta:
         model = PhongHoc
@@ -351,7 +434,6 @@ class LopHocPhanQuanTriSerializer(serializers.ModelSerializer):
 
 
 class _TaiKhoanBaseSerializer(serializers.ModelSerializer):
-    """Dùng chung cho Sinh viên / Giảng viên / Cán bộ đào tạo: kèm tạo hoặc cập nhật tài khoản đăng nhập."""
     username = serializers.CharField(write_only=True, required=False, allow_blank=True)
     password = serializers.CharField(write_only=True, required=False, allow_blank=True)
     da_co_tai_khoan = serializers.SerializerMethodField()

@@ -7,9 +7,8 @@ from .views import (
     GiangVienQuanTriViewSet, PhongHocQuanTriViewSet,
     MonHocQuanTriViewSet, LopHocPhanQuanTriViewSet, SinhVienQuanTriViewSet,
     HocKyViewSet, HocKyQuanTriViewSet, CanBoDaoTaoQuanTriViewSet, DangKyQuanTriViewSet,
-    phuong_an_thoi_khoa_bieu, xoa_phuong_an_thoi_khoa_bieu,
+    phuong_an_thoi_khoa_bieu, xoa_phuong_an_thoi_khoa_bieu,cap_nhat_diem_lop_hang_loat,
 )
-
 router = DefaultRouter()
 router.register("mon-hoc", MonHocViewSet, basename="mon-hoc")
 router.register("dang-ky", DangKyViewSet, basename="dang-ky")
@@ -34,6 +33,7 @@ urlpatterns = [
     path("giang-vien/lop-nhap-diem/", danh_sach_lop_nhap_diem, name="giang-vien-lop-nhap-diem"),
     path("giang-vien/lop-nhap-diem/<int:lop_id>/", danh_sach_sinh_vien_lop_nhap_diem, name="giang-vien-sinh-vien-lop-nhap-diem"),
     path("giang-vien/dang-ky/<int:dang_ky_id>/diem/", cap_nhat_diem_lop_dang_ky, name="giang-vien-cap-nhat-diem"),
+    path("giang-vien/lop-nhap-diem/<int:lop_id>/diem-hang-loat/",cap_nhat_diem_lop_hang_loat,name="giang-vien-cap-nhat-diem-hang-loat",),
     path("doi-mat-khau/", doi_mat_khau, name="doi-mat-khau"),
     path("mon-hoc-da-hoc/", mon_hoc_da_hoc, name="mon-hoc-da-hoc"),
     path("phuong-an-tkb/", phuong_an_thoi_khoa_bieu, name="phuong-an-thoi-khoa-bieu"),

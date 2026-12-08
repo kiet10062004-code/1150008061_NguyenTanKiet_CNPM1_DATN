@@ -13,7 +13,22 @@ function gioDiaPhuongHienTai() {
   return dinhDangDatetimeLocal(new Date());
 }
 
-export default function QuanTriTable({ loai, tieuDe, columns, fields, rowActions = [], queryParams = {}, toolbarExtra = null, reloadKey = 0, disableEditRow = null }) {
+
+
+export default function QuanTriTable({
+  loai,
+  tieuDe,
+  columns,
+  fields,
+  rowActions = [],
+  queryParams = {},
+  toolbarExtra = null,
+  reloadKey = 0,
+  disableEditRow = null,
+  onAddClick = null,
+  addButtonLabel = "+ Thêm mới",
+}) {
+
   const [danhSach, setDanhSach] = useState([]);
   const [tongBanGhi, setTongBanGhi] = useState(0);
   const [tuyChonRemote, setTuyChonRemote] = useState({});
@@ -134,8 +149,14 @@ export default function QuanTriTable({ loai, tieuDe, columns, fields, rowActions
         <div><h1>{tieuDe}</h1></div>
         <div className="crud-toolbar-actions">
           {/* <button type="button" className="btn-secondary" onClick={() => taiDanhSach()} disabled={dangTai}>↻ Làm mới</button> */}
-          <button type="button" className="btn-primary crud-add-button" onClick={moModalThem}>+ Thêm mới</button>
-        </div>
+        <button
+          type="button"
+          className="btn-primary crud-add-button"
+          onClick={onAddClick || moModalThem}
+        >
+          {addButtonLabel}
+        </button>       
+          </div>
       </div>
 
       {loi && <div className="alert" role="alert" style={{ marginBottom: 14 }}>{loi}</div>}

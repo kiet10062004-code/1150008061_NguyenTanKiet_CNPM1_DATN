@@ -1,5 +1,7 @@
+import re
 from decimal import Decimal, InvalidOperation
-
+from django.contrib.auth.models import User
+from django.utils.crypto import get_random_string
 from django.db import transaction
 from django.db.models import Count, Prefetch, ProtectedError, Q, Sum
 from django.shortcuts import get_object_or_404
@@ -10,7 +12,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
-
+from rest_framework import status
 from .models import MonHoc, PhuongAnThoiKhoaBieu, DangKy, LichSuHocTap, LopHocPhan, GiangVien, PhongHoc, SinhVien, HocKy, CanBoDaoTao
 from .permissions import LaQuanTriVien, LaCanBoDaoTao, LaQuanTriHoacCanBoDaoTao
 from .serializers import (
@@ -21,32 +23,92 @@ from .serializers import (
 )
 
 
-# ======================================================================
-# Hàm dùng chung
-# ======================================================================
+
+
+
 def xu_ly_hoc_ky_qua_han():
-    """
-    Đóng các học kỳ đã quá giờ đóng đăng ký và hủy lớp không đủ sĩ số tối thiểu.
-    Gọi định kỳ bởi APScheduler (mỗi 60 giây) và gọi thêm ở đầu vài API làm lớp phòng hộ.
-    """
+
     now = timezone.now()
-    hoc_ky_qua_han = HocKy.objects.filter(gio_dong_dang_ky__lte=now, da_xu_ly_dong=False)
+
+    hoc_ky_qua_han = HocKy.objects.filter(
+        gio_dong_dang_ky__lte=now,
+        da_xu_ly_dong=False,
+    )
 
     for hk in hoc_ky_qua_han:
         with transaction.atomic():
+            hk = HocKy.objects.select_for_update().get(pk=hk.pk)
+
+            if hk.da_xu_ly_dong:
+                continue
+
+            if not hk.gio_dong_dang_ky or hk.gio_dong_dang_ky > now:
+                continue
+
             hk.dang_mo_dang_ky = False
             hk.da_xu_ly_dong = True
-            hk.save(update_fields=["dang_mo_dang_ky", "da_xu_ly_dong"])
+            hk.save(
+                update_fields=["dang_mo_dang_ky", "da_xu_ly_dong"]
+            )
 
-            lop_qs = LopHocPhan.objects.filter(hoc_ky=hk, da_huy=False).annotate(so_dk=Count("dangky"))
+            lop_qs = (
+                LopHocPhan.objects
+                .filter(hoc_ky=hk, da_huy=False)
+                .annotate(so_dk=Count("dangky"))
+            )
+
             for lop in lop_qs:
                 if lop.so_dk < lop.si_so_toi_thieu:
                     lop.da_huy = True
                     lop.save(update_fields=["da_huy"])
 
+    with transaction.atomic():
+        if HocKy.objects.filter(
+            dang_mo_dang_ky=True,
+            da_xu_ly_dong=False,
+        ).exists():
+            return
+
+        hoc_ky_cho_mo = (
+            HocKy.objects
+            .filter(
+                dang_mo_dang_ky=False,
+                da_xu_ly_dong=False,
+                gio_mo_dang_ky__isnull=False,
+                gio_dong_dang_ky__isnull=False,
+                gio_mo_dang_ky__lte=now,
+                gio_dong_dang_ky__gt=now,
+            )
+            .order_by("gio_mo_dang_ky", "pk")
+            .first()
+        )
+
+        if not hoc_ky_cho_mo:
+            return
+
+        hk = HocKy.objects.select_for_update().get(
+            pk=hoc_ky_cho_mo.pk
+        )
+
+        if (
+            not hk.da_xu_ly_dong
+            and not hk.dang_mo_dang_ky
+            and hk.gio_mo_dang_ky
+            and hk.gio_dong_dang_ky
+            and hk.gio_mo_dang_ky <= now
+            and hk.gio_dong_dang_ky > now
+            and not HocKy.objects.filter(
+                dang_mo_dang_ky=True,
+                da_xu_ly_dong=False,
+            ).exists()
+        ):
+            hk.dang_mo_dang_ky = True
+            hk.save(update_fields=["dang_mo_dang_ky"])
+
+
+
 
 def hoc_ky_hien_tai():
-    """Học kỳ đang mở đăng ký; nếu không có thì học kỳ đang diễn ra hôm nay (theo ngày bắt đầu/kết thúc)."""
     hk = HocKy.objects.filter(dang_mo_dang_ky=True).first()
     if hk:
         return hk
@@ -55,10 +117,7 @@ def hoc_ky_hien_tai():
 
 
 def dang_ky_da_hoc(sinh_vien):
-    """
-    Các lượt đăng ký được tính là "đã học": lớp không bị hủy, học kỳ đã chốt đăng ký,
-    và (đã có kết quả HOẶC học kỳ đó không còn là học kỳ hiện tại).
-    """
+
     qs = DangKy.objects.filter(
         sinh_vien=sinh_vien,
         lop_hoc_phan__hoc_ky__da_xu_ly_dong=True,
@@ -74,19 +133,16 @@ def dang_ky_da_hoc(sinh_vien):
 
 
 def lop_co_si_so():
-    """Queryset lớp học phần kèm sẵn số đã đăng ký (tránh N+1)."""
     return LopHocPhan.objects.annotate(so_dang_ky_cache=Count("dangky"))
 
 
 class QuanTriPagination(PageNumberPagination):
-    """Phân trang có giới hạn cho bảng quản trị; mặc định 25 dòng, tối đa 100."""
     page_size = 25
     page_size_query_param = "page_size"
     max_page_size = 100
 
 
 class OptionalAdminPaginationMixin:
-    """Giữ API mảng cũ cho dropdown; chỉ phân trang khi client gửi paginate=1."""
     pagination_class = QuanTriPagination
     filter_backends = [SearchFilter]
 
@@ -100,7 +156,6 @@ class OptionalAdminPaginationMixin:
 
 
 class XoaAnToanMixin:
-    """Chặn xóa dữ liệu đang được tham chiếu (ProtectedError) và trả thông báo rõ ràng thay vì lỗi 500."""
     thong_bao_bao_ve = "Không thể xóa vì dữ liệu này đang được sử dụng."
 
     def destroy(self, request, *args, **kwargs):
@@ -111,7 +166,6 @@ class XoaAnToanMixin:
 
 
 class XoaKemTaiKhoanMixin:
-    """Xóa hồ sơ thì xóa luôn tài khoản đăng nhập đi kèm, Không đụng tới tài khoản quản trị."""
 
     @transaction.atomic
     def perform_destroy(self, instance):
@@ -335,10 +389,6 @@ class DangKyViewSet(viewsets.ModelViewSet):
 
     @staticmethod
     def kiem_tra_dang_ky(sv, lop):
-        """
-        Kiểm tra mọi ràng buộc để sinh viên đăng ký lớp này. PHẢI gọi bên trong transaction.atomic().
-        Trả về loại đăng ký: 'hoc_moi' | 'hoc_lai' | 'cai_thien'.
-        """
         now = timezone.now()
         hk = lop.hoc_ky
 
@@ -350,7 +400,7 @@ class DangKyViewSet(viewsets.ModelViewSet):
             raise ValidationError(
                 f"Chưa đến thời gian mở đăng ký (mở lúc {timezone.localtime(hk.gio_mo_dang_ky).strftime('%H:%M %d/%m/%Y')})."
             )
-        if hk.gio_dong_dang_ky and now > hk.gio_dong_dang_ky:
+        if hk.gio_dong_dang_ky and now >= hk.gio_dong_dang_ky:
             raise ValidationError("Đã hết thời gian đăng ký của học kỳ này.")
         if not hk.dang_mo_dang_ky or hk.da_xu_ly_dong:
             raise ValidationError("Học kỳ này hiện không mở đăng ký.")
@@ -362,8 +412,6 @@ class DangKyViewSet(viewsets.ModelViewSet):
         ).exists():
             raise ValidationError(f"Bạn đã đăng ký một lớp khác của môn {lop.mon_hoc.ten_mon} trong học kỳ này.")
 
-        # Dùng cùng một nguồn lịch sử hợp lệ cho cả UI, gợi ý CP-SAT và thao tác đăng ký.
-        # Lượt của học kỳ chưa chốt không được coi là kết quả môn đã hoàn thành.
         lich_su_mon = [
             row for row in _ket_qua_lich_su(sv)
             if row["mon_hoc"] == lop.mon_hoc_id
@@ -406,21 +454,22 @@ class DangKyViewSet(viewsets.ModelViewSet):
         return loai
 
     def perform_create(self, serializer):
-        xu_ly_hoc_ky_qua_han()
         sv = self._lay_sinh_vien()
         lop_id = serializer.validated_data["lop_hoc_phan"].id
 
         with transaction.atomic():
-            # Khóa dòng sinh viên: hai request cùng lúc của một sinh viên phải xếp hàng, không lách được giới hạn tín chỉ/trùng ca
             SinhVien.objects.select_for_update().get(pk=sv.pk)
             lop = LopHocPhan.objects.select_for_update().get(pk=lop_id)
+
             loai = self.kiem_tra_dang_ky(sv, lop)
-            serializer.save(sinh_vien=sv, lop_hoc_phan=lop, loai=loai)
+            serializer.save(
+                sinh_vien=sv,
+                lop_hoc_phan=lop,
+                loai=loai
+            )
 
     @action(detail=False, methods=["post"], url_path="hang-loat")
     def hang_loat(self, request):
-        """Đăng ký nhiều lớp cùng lúc theo kiểu 'tất cả hoặc không có gì' (dùng cho nút xác nhận TKB gợi ý)."""
-        xu_ly_hoc_ky_qua_han()
         sv = self._lay_sinh_vien()
         ids = request.data.get("lop_hoc_phan_ids")
         if not isinstance(ids, list) or not ids:
@@ -557,8 +606,6 @@ def phuong_an_thoi_khoa_bieu(request):
     hoc_ky = HocKy.objects.filter(dang_mo_dang_ky=True).first()
 
     if request.method == "GET":
-        # Giữ lịch sử phương án qua nhiều học kỳ; phương án kỳ cũ được trả về với
-        # hieu_luc=False để sinh viên không tưởng dữ liệu đã mất hoặc vô tình dùng lại.
         plans = PhuongAnThoiKhoaBieu.objects.filter(sinh_vien=sv).select_related("sinh_vien", "hoc_ky")
         hoc_ky_query = request.query_params.get("hoc_ky")
         if hoc_ky_query:
@@ -656,12 +703,7 @@ def thong_tin_ca_nhan(request):
 @api_view(["GET"])
 @permission_classes([permissions.IsAuthenticated])
 def mon_hoc_da_hoc(request):
-    """
-    Lịch sử học tập của sinh viên đang đăng nhập.
-    Có thể lọc theo ?hoc_ky=<id>; dùng ?hoc_ky=chua_xac_dinh cho bản ghi
-    nhập trực tiếp chưa được gán học kỳ. Không truyền tham số vẫn trả toàn bộ
-    để giữ tương thích với các client cũ.
-    """
+
     user = request.user
     if not hasattr(user, "sinhvien"):
         return Response({"detail": "Tài khoản này chưa được gắn với hồ sơ sinh viên."}, status=403)
@@ -684,18 +726,10 @@ def mon_hoc_da_hoc(request):
     return Response(_ket_qua_lich_su(user.sinhvien, hoc_ky_id=hoc_ky_id))
 
 
-# ======================================================================
-# Giảng viên
-# ======================================================================
+
 @api_view(["GET"])
 @permission_classes([permissions.IsAuthenticated])
 def lich_day_cua_toi(request):
-    """Lịch giảng dạy của giảng viên; hỗ trợ lọc theo ?hoc_ky=<id>.
-
-    Không truyền học kỳ vẫn giữ hành vi cũ: lấy học kỳ hiện tại.
-    Giao diện giảng viên truyền học kỳ được chọn và mặc định chọn học kỳ mới nhất.
-    Lớp đã hủy không được xem là lịch giảng dạy đang có hiệu lực.
-    """
     xu_ly_hoc_ky_qua_han()
     user = request.user
     if not hasattr(user, "giangvien"):
@@ -870,9 +904,188 @@ def cap_nhat_diem_lop_dang_ky(request, dang_ky_id):
     })
 
 
-# ======================================================================
-# Cán bộ đào tạo
-# ======================================================================
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
+@transaction.atomic
+def cap_nhat_diem_lop_hang_loat(request, lop_id):
+    """
+    Giảng viên lưu điểm nhiều sinh viên thuộc lớp mình phụ trách.
+    Toàn bộ điểm được lưu hoặc rollback nếu có lỗi.
+    """
+
+    user = request.user
+
+    if not hasattr(user, "giangvien"):
+        return Response({
+            "detail": "Chỉ giảng viên được phân công mới có quyền nhập điểm."
+        }, status=403)
+
+    # Kiểm tra quyền giảng viên và khóa lớp trong giao dịch.
+    lop = get_object_or_404(
+        LopHocPhan.objects.select_for_update(of=("self",)).select_related(
+            "hoc_ky", "mon_hoc", "giang_vien"
+        ),
+        pk=lop_id,
+        giang_vien=user.giangvien,
+    )
+
+    if lop.da_huy:
+        raise ValidationError("Lớp đã bị hủy, không thể nhập điểm.")
+
+    if not lop.hoc_ky or not lop.hoc_ky.da_xu_ly_dong:
+        raise ValidationError(
+            "Chỉ được nhập điểm sau khi học kỳ đã chốt đăng ký."
+        )
+
+    danh_sach = request.data.get("danh_sach")
+
+    if not isinstance(danh_sach, list) or not danh_sach:
+        raise ValidationError({
+            "danh_sach": "Vui lòng cung cấp danh sách điểm."
+        })
+
+    if len(danh_sach) > 500:
+        raise ValidationError(
+            "Mỗi lần chỉ được lưu tối đa 500 sinh viên."
+        )
+
+    ids = []
+
+    for index, item in enumerate(danh_sach, start=1):
+        if not isinstance(item, dict):
+            raise ValidationError({
+                "dong": index,
+                "detail": "Dữ liệu không hợp lệ."
+            })
+
+        raw_id = item.get("dang_ky_id")
+
+        if isinstance(raw_id, bool):
+            raise ValidationError({
+                "dong": index,
+                "detail": "Mã đăng ký không hợp lệ."
+            })
+
+        try:
+            ids.append(int(raw_id))
+        except (TypeError, ValueError):
+            raise ValidationError({
+                "dong": index,
+                "detail": "Mã đăng ký không hợp lệ."
+            })
+
+    if len(ids) != len(set(ids)):
+        raise ValidationError(
+            "Danh sách có mã đăng ký bị trùng."
+        )
+
+    # Chỉ lấy đăng ký thuộc đúng lớp và khóa các bản ghi cần cập nhật.
+    cac_dang_ky = list(
+        DangKy.objects.select_for_update(of=("self",))
+        .select_related("sinh_vien")
+        .filter(
+            lop_hoc_phan=lop,
+            id__in=ids,
+        )
+    )
+
+    dang_ky_map = {
+        dk.id: dk for dk in cac_dang_ky
+    }
+
+    if len(dang_ky_map) != len(ids):
+        raise ValidationError(
+            "Có sinh viên không thuộc lớp học phần này."
+        )
+
+    # Kiểm tra toàn bộ điểm trước khi cập nhật database.
+    cac_diem = []
+
+    for index, item in enumerate(danh_sach, start=1):
+        dk = dang_ky_map[int(item["dang_ky_id"])]
+        raw_score = item.get("diem_tong_ket")
+
+        if raw_score is None or raw_score == "" or isinstance(raw_score, bool):
+            raise ValidationError({
+                "dong": index,
+                "detail": "Vui lòng nhập điểm tổng kết."
+            })
+
+        try:
+            score = Decimal(str(raw_score))
+        except (InvalidOperation, TypeError, ValueError):
+            raise ValidationError({
+                "dong": index,
+                "detail": "Điểm không hợp lệ."
+            })
+
+        if (
+            not score.is_finite()
+            or score < Decimal("0")
+            or score > Decimal("10")
+        ):
+            raise ValidationError({
+                "dong": index,
+                "detail": "Điểm phải nằm trong khoảng 0 đến 10."
+            })
+
+        if score != score.quantize(Decimal("0.01")):
+            raise ValidationError({
+                "dong": index,
+                "detail": "Điểm chỉ được có tối đa 2 chữ số thập phân."
+            })
+
+        cac_diem.append((
+            dk,
+            score.quantize(Decimal("0.01"))
+        ))
+
+    ket_qua = []
+
+    # Chỉ lưu khi toàn bộ danh sách đã hợp lệ.
+    for dk, score in cac_diem:
+        da_dat = score > Decimal("4.00")
+
+        dk.diem_tong_ket = score
+        dk.da_dat = da_dat
+        dk.save(update_fields=[
+            "diem_tong_ket",
+            "da_dat",
+        ])
+
+        # Đồng bộ lịch sử học tập.
+        history = LichSuHocTap.objects.filter(
+            sinh_vien=dk.sinh_vien,
+            mon_hoc=lop.mon_hoc,
+            lop_hoc_phan=lop,
+        ).order_by("-ngay_cap_nhat", "-id").first()
+
+        if history is None:
+            history = LichSuHocTap(
+                sinh_vien=dk.sinh_vien,
+                mon_hoc=lop.mon_hoc,
+                lop_hoc_phan=lop,
+            )
+
+        history.hoc_ky = lop.hoc_ky
+        history.diem_tong_ket = score
+        history.da_dat = da_dat
+        history.nguon = "ket_qua_lop"
+        history.save()
+
+        ket_qua.append({
+            "id": dk.id,
+            "diem_tong_ket": str(score),
+            "da_dat": da_dat,
+        })
+
+    return Response({
+        "detail": "Lưu điểm thành công.",
+        "so_luong_da_luu": len(ket_qua),
+        "ket_qua": ket_qua,
+    })
+
+
 @api_view(["GET"])
 @permission_classes([LaCanBoDaoTao])
 def thong_ke_tong_quan(request):
@@ -968,10 +1181,116 @@ class LopHocPhanQuanTriViewSet(XoaAnToanMixin, OptionalAdminPaginationMixin, vie
         serializer.save()
 
     def perform_destroy(self, instance):
-        # Giữ khả năng truy vết: không xóa lớp từng xuất hiện trong lịch sử hoặc lượt đăng ký.
         if DangKy.objects.filter(lop_hoc_phan=instance).exists() or LichSuHocTap.objects.filter(lop_hoc_phan=instance).exists():
             raise ValidationError("Không xóa lớp đã có đăng ký hoặc lịch sử học tập. Hãy để lớp ở trạng thái đã hủy/đã đóng để giữ dữ liệu lịch sử.")
         super().perform_destroy(instance)
+
+    @action(detail=False, methods=["post"], url_path="hang-loat")
+    def hang_loat(self, request):
+
+        hoc_ky_id = request.data.get("hoc_ky")
+        danh_sach = request.data.get("lop_hoc_phan")
+
+        if not isinstance(danh_sach, list) or not 1 <= len(danh_sach) <= 5:
+            raise ValidationError({
+                "lop_hoc_phan": "Mỗi lần phải tạo từ 1 đến 5 lớp."
+            })
+
+        try:
+            hoc_ky = HocKy.objects.get(pk=int(hoc_ky_id))
+        except (HocKy.DoesNotExist, TypeError, ValueError):
+            raise ValidationError({"hoc_ky": "Học kỳ không hợp lệ."})
+
+        now = timezone.now()
+
+        if hoc_ky.da_xu_ly_dong or (
+            hoc_ky.gio_dong_dang_ky
+            and hoc_ky.gio_dong_dang_ky <= now
+        ):
+            raise ValidationError({
+                "hoc_ky": "Học kỳ đã chốt hoặc hết hạn đăng ký."
+            })
+
+        da_tao = []
+        bo_dem = {}
+
+        with transaction.atomic():
+            HocKy.objects.select_for_update().get(pk=hoc_ky.pk)
+
+            for index, item in enumerate(danh_sach, start=1):
+                if not isinstance(item, dict):
+                    raise ValidationError({
+                        "dong": index,
+                        "detail": "Thông tin lớp không hợp lệ."
+                    })
+
+                try:
+                    mon = MonHoc.objects.get(
+                        pk=int(item.get("mon_hoc"))
+                    )
+                except (MonHoc.DoesNotExist, TypeError, ValueError):
+                    raise ValidationError({
+                        "dong": index,
+                        "mon_hoc": "Môn học không hợp lệ."
+                    })
+
+                ma_mon = re.sub(
+                    r"[^A-Za-z0-9]+",
+                    "",
+                    mon.ma_mon
+                ).upper()
+
+                prefix = f"LHP-{ma_mon}-"
+
+                if ma_mon not in bo_dem:
+                    ma_cu = LopHocPhan.objects.filter(
+                        ma_lop__startswith=prefix
+                    ).values_list("ma_lop", flat=True)
+
+                    so_thu_tu = []
+
+                    for ma in ma_cu:
+                        hau_to = ma[len(prefix):]
+
+                        if hau_to.isdigit():
+                            so_thu_tu.append(int(hau_to))
+
+                    bo_dem[ma_mon] = (
+                        max(so_thu_tu, default=0) + 1
+                    )
+
+                ma_lop = (
+                    f"{prefix}{bo_dem[ma_mon]:02d}"
+                )
+
+                payload = {
+                    **item,
+                    "ma_lop": ma_lop,
+                    "hoc_ky": hoc_ky.pk,
+                    "mon_hoc": mon.pk,
+                    "da_huy": False,
+                }
+
+                serializer = self.get_serializer(data=payload)
+
+                try:
+                    serializer.is_valid(raise_exception=True)
+                except ValidationError as exc:
+                    raise ValidationError({
+                        "dong": index,
+                        "ma_lop_du_kien": ma_lop,
+                        "loi": exc.detail,
+                    })
+
+                lop_moi = serializer.save()
+                da_tao.append(lop_moi)
+
+                bo_dem[ma_mon] += 1
+
+        return Response(
+            self.get_serializer(da_tao, many=True).data,
+            status=201
+        )
 
     @action(detail=True, methods=["post"], url_path="sao-chep-sang-hoc-ky")
     def sao_chep_sang_hoc_ky(self, request, pk=None):
@@ -1012,6 +1331,7 @@ class LopHocPhanQuanTriViewSet(XoaAnToanMixin, OptionalAdminPaginationMixin, vie
         return Response(self.get_serializer(lop_moi).data, status=201)
 
 
+
 class HocKyQuanTriViewSet(XoaAnToanMixin, OptionalAdminPaginationMixin, viewsets.ModelViewSet):
     queryset = HocKy.objects.all()
     serializer_class = HocKySerializer
@@ -1024,32 +1344,62 @@ class HocKyQuanTriViewSet(XoaAnToanMixin, OptionalAdminPaginationMixin, viewsets
         return super().list(request, *args, **kwargs)
 
     def perform_create(self, serializer):
-        instance = serializer.save()
-        self._dam_bao_chi_mot_hoc_ky_mo(instance)
+        with transaction.atomic():
+            instance = serializer.save()
+            self._dam_bao_chi_mot_hoc_ky_mo(instance)
 
     def perform_update(self, serializer):
-        instance = serializer.save()
-        self._dam_bao_chi_mot_hoc_ky_mo(instance)
+        with transaction.atomic():
+            instance = serializer.save()
+            self._dam_bao_chi_mot_hoc_ky_mo(instance)
 
     def _dam_bao_chi_mot_hoc_ky_mo(self, instance):
-        """Mỗi thời điểm chỉ đúng 1 học kỳ được mở đăng ký."""
         if instance.dang_mo_dang_ky:
-            HocKy.objects.exclude(id=instance.id).update(dang_mo_dang_ky=False)
+            HocKy.objects.exclude(
+                id=instance.id
+            ).filter(
+                dang_mo_dang_ky=True
+            ).update(
+                dang_mo_dang_ky=False
+            )
+
 
 
 class DangKyQuanTriViewSet(OptionalAdminPaginationMixin, viewsets.ModelViewSet):
-    """Cán bộ tra cứu kết quả theo học kỳ; điểm do giảng viên phụ trách nhập."""
+
     http_method_names = ["get", "delete", "head", "options"]
     serializer_class = DangKyQuanTriSerializer
     permission_classes = [LaCanBoDaoTao]
-    search_fields = ["sinh_vien__mssv", "sinh_vien__ho_ten", "lop_hoc_phan__ma_lop", "lop_hoc_phan__mon_hoc__ma_mon", "lop_hoc_phan__mon_hoc__ten_mon"]
+
+    search_fields = [
+        "sinh_vien__mssv",
+        "sinh_vien__ho_ten",
+        "lop_hoc_phan__ma_lop",
+        "lop_hoc_phan__mon_hoc__ma_mon",
+        "lop_hoc_phan__mon_hoc__ten_mon",
+    ]
 
     def _base_queryset(self):
-        qs = DangKy.objects.select_related("sinh_vien").prefetch_related(Prefetch(
-            "lop_hoc_phan",
-            queryset=lop_co_si_so().select_related("mon_hoc", "giang_vien", "phong_hoc", "hoc_ky"),
-        )).order_by("lop_hoc_phan__ma_lop", "sinh_vien__mssv", "pk")
+        qs = DangKy.objects.select_related(
+            "sinh_vien"
+        ).prefetch_related(
+            Prefetch(
+                "lop_hoc_phan",
+                queryset=lop_co_si_so().select_related(
+                    "mon_hoc",
+                    "giang_vien",
+                    "phong_hoc",
+                    "hoc_ky",
+                ),
+            )
+        ).order_by(
+            "lop_hoc_phan__ma_lop",
+            "sinh_vien__mssv",
+            "pk",
+        )
+
         hoc_ky_id = self.request.query_params.get("hoc_ky")
+
         if hoc_ky_id:
             try:
                 hoc_ky_id = int(hoc_ky_id)
@@ -1057,36 +1407,54 @@ class DangKyQuanTriViewSet(OptionalAdminPaginationMixin, viewsets.ModelViewSet):
                     return qs.none()
             except (TypeError, ValueError):
                 return qs.none()
+
             qs = qs.filter(lop_hoc_phan__hoc_ky_id=hoc_ky_id)
+
+        da_dat = self.request.query_params.get("da_dat")
+
+        if da_dat == "dat":
+            qs = qs.filter(da_dat=True)
+        elif da_dat == "rot":
+            qs = qs.filter(da_dat=False)
+        elif da_dat == "cho":
+            qs = qs.filter(da_dat__isnull=True)
+
         return qs
 
     def get_queryset(self):
-        qs = self._base_queryset()
-        trang_thai = (self.request.query_params.get("da_dat") or "").strip().lower()
-        if trang_thai in {"dat", "true", "1"}:
-            qs = qs.filter(diem_tong_ket__gt=Decimal("4.00"))
-        elif trang_thai in {"rot", "false", "0"}:
-            qs = qs.filter(diem_tong_ket__lte=Decimal("4.00"))
-        elif trang_thai in {"cho", "null", "none"}:
-            qs = qs.filter(diem_tong_ket__isnull=True)
-        return qs
+        return self._base_queryset()
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+
+        if instance.diem_tong_ket is not None or instance.da_dat is not None:
+            return Response(
+                {
+                    "detail": (
+                        "Không thể xóa đăng ký đã có kết quả học tập."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return super().destroy(request, *args, **kwargs)
 
     @action(detail=False, methods=["get"], url_path="thong-ke")
     def thong_ke(self, request):
-        """Tổng hợp trạng thái toàn học kỳ, không bị ảnh hưởng bởi bộ lọc/search của bảng."""
         from django.db.models import Count, Q
+
         data = self._base_queryset().aggregate(
-            tong=Count("id"),
-            dat=Count("id", filter=Q(diem_tong_ket__gt=Decimal("4.00"))),
-            rot=Count("id", filter=Q(diem_tong_ket__lte=Decimal("4.00"))),
-            cho=Count("id", filter=Q(diem_tong_ket__isnull=True)),
+            tong=Count("pk"),
+            dat=Count("pk", filter=Q(da_dat=True)),
+            rot=Count("pk", filter=Q(da_dat=False)),
+            cho=Count("pk", filter=Q(da_dat__isnull=True)),
         )
+
         return Response(data)
 
 
-# ======================================================================
-# Quản trị viên (chỉ quản lý tài khoản)
-# ======================================================================
+
+
 class GiangVienQuanTriViewSet(XoaKemTaiKhoanMixin, OptionalAdminPaginationMixin, viewsets.ModelViewSet):
     queryset = GiangVien.objects.all()
     serializer_class = GiangVienQuanTriSerializer
@@ -1099,12 +1467,137 @@ class GiangVienQuanTriViewSet(XoaKemTaiKhoanMixin, OptionalAdminPaginationMixin,
         return [LaQuanTriVien()]
 
 
-class SinhVienQuanTriViewSet(XoaKemTaiKhoanMixin, OptionalAdminPaginationMixin, viewsets.ModelViewSet):
-    queryset = SinhVien.objects.all()
+
+class SinhVienQuanTriViewSet(
+    XoaKemTaiKhoanMixin,
+    OptionalAdminPaginationMixin,
+    viewsets.ModelViewSet
+):
+    queryset = SinhVien.objects.all().order_by("mssv")
     serializer_class = SinhVienQuanTriSerializer
     permission_classes = [LaQuanTriVien]
     search_fields = ["mssv", "ho_ten"]
-    queryset = SinhVien.objects.all().order_by("mssv")
+
+    @action(detail=False, methods=["post"], url_path="hang-loat")
+    def hang_loat(self, request):
+        """
+        Tạo đồng thời hồ sơ và tài khoản cho tối đa 500 sinh viên.
+        Username = MSSV.
+        Mật khẩu khởi tạo riêng, không bắt buộc đổi.
+        """
+
+        danh_sach = request.data.get("sinh_vien")
+
+        if not isinstance(danh_sach, list) or not danh_sach:
+            raise ValidationError({
+                "sinh_vien": "Vui lòng gửi danh sách sinh viên hợp lệ."
+            })
+
+        if len(danh_sach) > 500:
+            raise ValidationError({
+                "sinh_vien": "Mỗi lần chỉ được thêm tối đa 500 sinh viên."
+            })
+
+        da_kiem_tra = []
+        mssv_da_gap = set()
+
+        for index, item in enumerate(danh_sach, start=1):
+            if not isinstance(item, dict):
+                raise ValidationError({
+                    "sinh_vien": f"Dòng {index} không hợp lệ."
+                })
+
+            mssv = str(item.get("mssv") or "").strip()
+            ho_ten = str(item.get("ho_ten") or "").strip()
+
+            if not mssv or not ho_ten:
+                raise ValidationError({
+                    "sinh_vien": f"Dòng {index}: cần có MSSV và họ tên."
+                })
+
+            if len(mssv) > 20:
+                raise ValidationError({
+                    "sinh_vien": f"MSSV tại dòng {index} vượt quá 20 ký tự."
+                })
+
+            if len(ho_ten) > 255:
+                raise ValidationError({
+                    "sinh_vien": f"Họ tên tại dòng {index} vượt quá 255 ký tự."
+                })
+
+            if mssv in mssv_da_gap:
+                raise ValidationError({
+                    "sinh_vien": f"MSSV {mssv} xuất hiện nhiều lần."
+                })
+
+            mssv_da_gap.add(mssv)
+            da_kiem_tra.append({
+                "mssv": mssv,
+                "ho_ten": ho_ten,
+            })
+
+        ds_mssv = [item["mssv"] for item in da_kiem_tra]
+
+        trung_mssv = list(
+            SinhVien.objects.filter(
+                mssv__in=ds_mssv
+            ).values_list("mssv", flat=True)
+        )
+
+        if trung_mssv:
+            raise ValidationError({
+                "mssv_trung": trung_mssv,
+                "detail": "Một số MSSV đã tồn tại. Không có dữ liệu nào được tạo."
+            })
+
+        trung_username = list(
+            User.objects.filter(
+                username__in=ds_mssv
+            ).values_list("username", flat=True)
+        )
+
+        if trung_username:
+            raise ValidationError({
+                "username_trung": trung_username,
+                "detail": "Một số MSSV đã được sử dụng làm tên đăng nhập."
+            })
+
+        tai_khoan_da_tao = []
+
+        with transaction.atomic():
+            for item in da_kiem_tra:
+                mssv = item["mssv"]
+
+                mat_khau = get_random_string(
+                    15,
+                    allowed_chars="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+                )
+
+                sinh_vien = SinhVien.objects.create(
+                    mssv=mssv,
+                    ho_ten=item["ho_ten"],
+                )
+
+                user = User.objects.create_user(
+                    username=mssv,
+                    password=mat_khau,
+                )
+
+                sinh_vien.user = user
+                sinh_vien.save(update_fields=["user"])
+
+                tai_khoan_da_tao.append({
+                    "mssv": mssv,
+                    "ho_ten": item["ho_ten"],
+                    "username": mssv,
+                    "mat_khau_khoi_tao": mat_khau,
+                })
+
+        return Response({
+            "detail": "Tạo sinh viên và tài khoản thành công.",
+            "so_luong_tao": len(tai_khoan_da_tao),
+            "tai_khoan": tai_khoan_da_tao,
+        }, status=201)
 
 
 class CanBoDaoTaoQuanTriViewSet(XoaKemTaiKhoanMixin, OptionalAdminPaginationMixin, viewsets.ModelViewSet):

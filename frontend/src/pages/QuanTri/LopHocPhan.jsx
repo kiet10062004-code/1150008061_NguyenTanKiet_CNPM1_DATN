@@ -1,7 +1,7 @@
+
 import { useEffect, useMemo, useState } from "react";
 import QuanTriTable from "../../components/QuanTriTable";
-import { quanTriApi, saoChepLopHocPhan } from "../../api/academicApi";
-
+import {quanTriApi,saoChepLopHocPhan,taoLopHocPhanHangLoat,} from "../../api/academicApi";
 const THU_LABEL = { 2: "Thứ 2", 3: "Thứ 3", 4: "Thứ 4", 5: "Thứ 5", 6: "Thứ 6", 7: "Thứ 7", 8: "Chủ nhật" };
 function laHocKyConDungDuoc(hk) {
   if (!hk || hk.da_xu_ly_dong) return false;
@@ -20,17 +20,146 @@ export default function QuanTriLopHocPhan() {
   const [thongBao, setThongBao] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
 
+  const [danhSachMon, setDanhSachMon] = useState([]);
+  const [danhSachGV, setDanhSachGV] = useState([]);
+  const [danhSachPhong, setDanhSachPhong] = useState([]);
+
+  const [moTaoHangLoat, setMoTaoHangLoat] = useState(false);
+  const [hocKyTao, setHocKyTao] = useState("");
+  const [soLuongTao, setSoLuongTao] = useState(1);
+  const [duLieuLop, setDuLieuLop] = useState([]);
+
+  const [dangTaoHangLoat, setDangTaoHangLoat] = useState(false);
+  const [loiTaoHangLoat, setLoiTaoHangLoat] = useState("");
+
+function taoDongLop() {
+  return {
+    mon_hoc: "",
+    giang_vien: "",
+    phong_hoc: "",
+    thu: "2",
+    ca: "1",
+    si_so_toi_da: "60",
+    si_so_toi_thieu: "15",
+  };
+}
+
+function moFormTaoHangLoat() {
+  const hocKyMacDinh = danhSachHocKy.find(laHocKyConDungDuoc);
+
+  setHocKyTao(hocKyMacDinh ? String(hocKyMacDinh.id) : "");
+  setSoLuongTao(1);
+  setDuLieuLop([taoDongLop()]);
+  setLoiTaoHangLoat("");
+  setMoTaoHangLoat(true);
+}
+
+function thayDoiSoLuong(value) {
+  const count = Math.min(5, Math.max(1, Number(value) || 1));
+
+  setSoLuongTao(count);
+
+  setDuLieuLop((old) =>
+    Array.from(
+      { length: count },
+      (_, index) => old[index] || taoDongLop()
+    )
+  );
+}
+
+function capNhatDongLop(index, field, value) {
+  setDuLieuLop((old) =>
+    old.map((row, i) =>
+      i === index ? { ...row, [field]: value } : row
+    )
+  );
+}
+
+async function xacNhanTaoHangLoat(e) {
+  e.preventDefault();
+  setLoiTaoHangLoat("");
+
+  if (!hocKyTao) {
+    setLoiTaoHangLoat("Vui lòng chọn học kỳ.");
+    return;
+  }
+
+  setDangTaoHangLoat(true);
+
+  try {
+    const payload = duLieuLop.map((row) => ({
+      ...row,
+      mon_hoc: Number(row.mon_hoc),
+      giang_vien: row.giang_vien ? Number(row.giang_vien) : null,
+      phong_hoc: row.phong_hoc ? Number(row.phong_hoc) : null,
+      thu: Number(row.thu),
+      ca: Number(row.ca),
+      si_so_toi_da: Number(row.si_so_toi_da),
+      si_so_toi_thieu: Number(row.si_so_toi_thieu),
+    }));
+
+    const result = await taoLopHocPhanHangLoat(
+      Number(hocKyTao),
+      payload
+    );
+
+    const maLop = result.map((item) => item.ma_lop).join(", ");
+
+    setThongBao(`Đã tạo ${result.length} lớp: ${maLop}`);
+    setHocKyLoc(hocKyTao);
+    setReloadKey((n) => n + 1);
+    setMoTaoHangLoat(false);
+  } catch (err) {
+    setLoiTaoHangLoat(
+      err.message || "Không thể tạo các lớp học phần."
+    );
+  } finally {
+    setDangTaoHangLoat(false);
+  }
+}
+
+
   useEffect(() => {
     let alive = true;
-    quanTriApi.layDanhSach("hocKy").then((ds) => {
-      if (!alive) return;
-      const list = Array.isArray(ds) ? ds : (ds?.results || []);
-      setDanhSachHocKy(list);
-      const active = list.find((hk) => hk.dang_mo_dang_ky) || list.find(laHocKyConDungDuoc);
-      if (active) setHocKyLoc(String(active.id));
-    }).catch(() => { if (alive) setDanhSachHocKy([]); });
-    return () => { alive = false; };
+
+    const toArray = (data) =>
+      Array.isArray(data) ? data : data?.results || [];
+
+    Promise.all([
+      quanTriApi.layDanhSach("hocKy"),
+      quanTriApi.layDanhSach("monHoc"),
+      quanTriApi.layDanhSach("giangVien"),
+      quanTriApi.layDanhSach("phongHoc"),
+    ])
+      .then(([hk, mon, gv, phong]) => {
+        if (!alive) return;
+
+        const list = toArray(hk);
+
+        setDanhSachHocKy(list);
+        setDanhSachMon(toArray(mon));
+        setDanhSachGV(toArray(gv));
+        setDanhSachPhong(toArray(phong));
+
+        const active =
+          list.find((item) => item.dang_mo_dang_ky) ||
+          list.find(laHocKyConDungDuoc);
+
+        if (active) {
+          setHocKyLoc(String(active.id));
+        }
+      })
+      .catch((err) => {
+        if (alive) {
+          console.error("Lỗi tải dữ liệu lớp học phần:", err);
+        }
+      });
+
+    return () => {
+      alive = false;
+    };
   }, []);
+
 
   const queryParams = useMemo(() => hocKyLoc ? { hoc_ky: hocKyLoc } : {}, [hocKyLoc]);
   const hocKyDichHopLe = danhSachHocKy.filter((hk) => laHocKyConDungDuoc(hk) && String(hk.id) !== String(lopNguon?.hoc_ky));
@@ -76,6 +205,8 @@ export default function QuanTriLopHocPhan() {
       tieuDe="Lớp học phần"
       queryParams={queryParams}
       toolbarExtra={toolbarExtra}
+      onAddClick={moFormTaoHangLoat}
+      addButtonLabel="+ Thêm lớp học phần"
       reloadKey={reloadKey}
       disableEditRow={(row) => Boolean(row.hoc_ky_da_chot)}
       rowActions={[{ label: "Sao chép", onClick: moSaoChep }]}
@@ -122,7 +253,212 @@ export default function QuanTriLopHocPhan() {
           {!hocKyDichHopLe.length && <p className="hint">Chưa có học kỳ đích nào còn hợp lệ. Hãy tạo học kỳ mới trước.</p>}
           <div className="modal-actions"><button type="button" className="btn-secondary" onClick={() => setLopNguon(null)} disabled={dangSaoChep}>Đóng</button><button type="submit" className="btn-primary modal-save-button" disabled={dangSaoChep || !hocKyDichHopLe.length}>{dangSaoChep ? "Đang sao chép…" : "Tạo lớp mới"}</button></div>
         </form>
+
       </div>
     </div>}
+
+    {moTaoHangLoat && (
+      <div
+        className="modal-backdrop"
+        onClick={() => {
+          if (!dangTaoHangLoat) setMoTaoHangLoat(false);
+        }}
+      >
+        <div
+          className="modal-card bulk-class-modal"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <h3>Thêm lớp học phần</h3>
+
+          <form onSubmit={xacNhanTaoHangLoat}>
+            <div className="field">
+              <label>Học kỳ</label>
+              <select
+                value={hocKyTao}
+                onChange={(e) => setHocKyTao(e.target.value)}
+                required
+              >
+                <option value="">-- Chọn học kỳ --</option>
+                {danhSachHocKy
+                  .filter(laHocKyConDungDuoc)
+                  .map((hk) => (
+                    <option key={hk.id} value={hk.id}>
+                      {hk.ten_hien_thi}
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label>Số lượng lớp</label>
+              <select
+                value={soLuongTao}
+                onChange={(e) => thayDoiSoLuong(e.target.value)}
+              >
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <option key={n} value={n}>
+                    {n} lớp
+                  </option>
+                ))}
+              </select>
+            </div>
+
+
+            {duLieuLop.map((row, index) => (
+              <section className="bulk-class-row" key={index}>
+                <h4>Thông tin lớp {index + 1}</h4>
+
+                <div className="field">
+                  <label>Môn học</label>
+                  <select
+                    value={row.mon_hoc}
+                    onChange={(e) =>
+                      capNhatDongLop(index, "mon_hoc", e.target.value)
+                    }
+                    required
+                  >
+                    <option value="">-- Chọn môn học --</option>
+                    {danhSachMon.map((mon) => (
+                      <option key={mon.id} value={mon.id}>
+                        {mon.ma_mon} - {mon.ten_mon}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="field">
+                  <label>Giảng viên</label>
+                  <select
+                    value={row.giang_vien}
+                    onChange={(e) =>
+                      capNhatDongLop(index, "giang_vien", e.target.value)
+                    }
+                  >
+                    <option value="">-- Chưa phân công --</option>
+                    {danhSachGV.map((gv) => (
+                      <option key={gv.id} value={gv.id}>
+                        {gv.ma_gv} - {gv.ho_ten}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="field">
+                  <label>Phòng học</label>
+                  <select
+                    value={row.phong_hoc}
+                    onChange={(e) =>
+                      capNhatDongLop(index, "phong_hoc", e.target.value)
+                    }
+                  >
+                    <option value="">-- Chọn phòng --</option>
+                    {danhSachPhong.map((phong) => (
+                      <option key={phong.id} value={phong.id}>
+                        {phong.ma_phong} - {phong.suc_chua} chỗ
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="field">
+                  <label>Thứ học</label>
+                  <select
+                    value={row.thu}
+                    onChange={(e) =>
+                      capNhatDongLop(index, "thu", e.target.value)
+                    }
+                  >
+                    {Object.entries(THU_LABEL).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="field">
+                  <label>Ca học</label>
+                  <select
+                    value={row.ca}
+                    onChange={(e) =>
+                      capNhatDongLop(index, "ca", e.target.value)
+                    }
+                  >
+                    <option value="1">Ca 1</option>
+                    <option value="2">Ca 2</option>
+                    <option value="3">Ca 3</option>
+                    <option value="4">Ca 4</option>
+                  </select>
+                </div>
+
+                <div className="field">
+                  <label>Sĩ số tối đa</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={row.si_so_toi_da}
+                    onChange={(e) =>
+                      capNhatDongLop(
+                        index,
+                        "si_so_toi_da",
+                        e.target.value
+                      )
+                    }
+                    required
+                  />
+                </div>
+
+                <div className="field">
+                  <label>Sĩ số tối thiểu</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={row.si_so_toi_thieu}
+                    onChange={(e) =>
+                      capNhatDongLop(
+                        index,
+                        "si_so_toi_thieu",
+                        e.target.value
+                      )
+                    }
+                    required
+                  />
+                </div>
+              </section>
+            ))}
+
+            {loiTaoHangLoat && (
+              <div className="alert" role="alert">
+                {loiTaoHangLoat}
+              </div>
+            )}
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setMoTaoHangLoat(false)}
+                disabled={dangTaoHangLoat}
+              >
+                Hủy
+              </button>
+
+              <button
+                type="submit"
+                className="btn-primary modal-save-button"
+                disabled={dangTaoHangLoat}
+              >
+                {dangTaoHangLoat
+                  ? "Đang tạo..."
+                  : `Tạo ${soLuongTao} lớp`}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    )}
   </>;
 }
+

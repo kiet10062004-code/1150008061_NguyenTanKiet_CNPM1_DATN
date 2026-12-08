@@ -1,6 +1,4 @@
-"""
-Bộ test hồi quy cho các lỗi logic đã sửa. Chạy:  python manage.py test academic scheduler
-"""
+
 from datetime import date, timedelta
 from unittest.mock import patch
 
@@ -24,7 +22,6 @@ def tao_client(user):
 
 
 class NenTang(TestCase):
-    """Dữ liệu mẫu: 1 học kỳ cũ đã chốt, 1 học kỳ đang mở, 2 môn, vài lớp, 1 sinh viên, 1 cán bộ."""
 
     def setUp(self):
         now = timezone.now()

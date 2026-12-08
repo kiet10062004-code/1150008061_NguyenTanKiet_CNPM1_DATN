@@ -47,11 +47,16 @@ class HocKySerializer(serializers.ModelSerializer):
     def to_internal_value(self, data):
         if hasattr(data, "items"):
             data = {k: v for k, v in data.items()}
-            for k in ("ngay_bat_dau", "ngay_ket_thuc", "gio_mo_dang_ky", "gio_dong_dang_ky"):
-                if data.get(k) == "":
-                    data[k] = None
-            if data.get("da_xu_ly_dong") == "":
-                data.pop("da_xu_ly_dong")
+
+        for k in (
+            "ngay_bat_dau",
+            "ngay_ket_thuc",
+            "gio_mo_dang_ky",
+            "gio_dong_dang_ky",
+        ):
+            if data.get(k) == "":
+                data[k] = None
+
         return super().to_internal_value(data)
 
 

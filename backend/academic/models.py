@@ -49,6 +49,39 @@ class MonHoc(models.Model):
     def __str__(self):
         return f"{self.ma_mon} - {self.ten_mon}"
 
+class MonTienQuyet(models.Model):
+    mon_hoc = models.ForeignKey(
+        MonHoc,
+        on_delete=models.CASCADE,
+        related_name="tien_quyet",
+    )
+    mon_tien_quyet = models.ForeignKey(
+        MonHoc,
+        on_delete=models.PROTECT,
+        related_name="la_tien_quyet_cua",
+    )
+    ghi_chu = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
+    class Meta:
+        verbose_name = "môn tiên quyết"
+        verbose_name_plural = "môn tiên quyết"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["mon_hoc", "mon_tien_quyet"],
+                name="uniq_mon_tien_quyet_pair",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.mon_hoc.ma_mon} yêu cầu "
+            f"{self.mon_tien_quyet.ma_mon}"
+        )
+
 
 class PhuongAnThoiKhoaBieu(models.Model):
     sinh_vien = models.ForeignKey(

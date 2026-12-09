@@ -5,7 +5,8 @@ from .views import (
     doi_mat_khau, mon_hoc_da_hoc, tra_cuu_mon_da_hoc,
     danh_sach_lop_nhap_diem, danh_sach_sinh_vien_lop_nhap_diem, cap_nhat_diem_lop_dang_ky,
     GiangVienQuanTriViewSet, PhongHocQuanTriViewSet,
-    MonHocQuanTriViewSet, LopHocPhanQuanTriViewSet, SinhVienQuanTriViewSet,
+    MonHocQuanTriViewSet, MonTienQuyetQuanTriViewSet,
+    LopHocPhanQuanTriViewSet, SinhVienQuanTriViewSet,    
     HocKyViewSet, HocKyQuanTriViewSet, CanBoDaoTaoQuanTriViewSet, DangKyQuanTriViewSet,
     phuong_an_thoi_khoa_bieu, xoa_phuong_an_thoi_khoa_bieu,cap_nhat_diem_lop_hang_loat,
 )
@@ -22,6 +23,7 @@ router.register("quan-tri/can-bo-dao-tao", CanBoDaoTaoQuanTriViewSet, basename="
 # Do Cán bộ đào tạo quản lý (dữ liệu học vụ)
 router.register("quan-tri/phong-hoc", PhongHocQuanTriViewSet, basename="qt-phong-hoc")
 router.register("quan-tri/mon-hoc", MonHocQuanTriViewSet, basename="qt-mon-hoc")
+router.register("quan-tri/mon-tien-quyet", MonTienQuyetQuanTriViewSet, basename="qt-mon-tien-quyet")
 router.register("quan-tri/lop-hoc-phan", LopHocPhanQuanTriViewSet, basename="qt-lop-hoc-phan")
 router.register("quan-tri/hoc-ky", HocKyQuanTriViewSet, basename="qt-hoc-ky")
 router.register("quan-tri/ket-qua-dang-ky", DangKyQuanTriViewSet, basename="qt-ket-qua-dang-ky")

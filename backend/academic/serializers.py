@@ -5,7 +5,7 @@ from rest_framework import serializers
 from rest_framework.validators import UniqueTogetherValidator, UniqueValidator
 
 from .models import (
-    MonHoc, PhuongAnThoiKhoaBieu, LopHocPhan, GiangVien, PhongHoc, SinhVien, DangKy, CA_GIO, HocKy, CanBoDaoTao,
+    MonHoc,  MonTienQuyet,PhuongAnThoiKhoaBieu, LopHocPhan, GiangVien, PhongHoc, SinhVien, DangKy, CA_GIO, HocKy, CanBoDaoTao,
 )
 
 
@@ -312,6 +312,71 @@ class MonHocQuanTriSerializer(serializers.ModelSerializer):
         fields = ["id", "ma_mon", "ten_mon", "so_tin_chi"]
         extra_kwargs = {"so_tin_chi": {"min_value": 1}}
 
+
+class MonTienQuyetSerializer(serializers.ModelSerializer):
+    ma_mon = serializers.CharField(
+        source="mon_hoc.ma_mon",
+        read_only=True,
+    )
+    ten_mon = serializers.CharField(
+        source="mon_hoc.ten_mon",
+        read_only=True,
+    )
+    ma_mon_tien_quyet = serializers.CharField(
+        source="mon_tien_quyet.ma_mon",
+        read_only=True,
+    )
+    ten_mon_tien_quyet = serializers.CharField(
+        source="mon_tien_quyet.ten_mon",
+        read_only=True,
+    )
+
+    class Meta:
+        model = MonTienQuyet
+        fields = [
+            "id",
+            "mon_hoc",
+            "mon_tien_quyet",
+            "ghi_chu",
+            "ma_mon",
+            "ten_mon",
+            "ma_mon_tien_quyet",
+            "ten_mon_tien_quyet",
+        ]
+        validators = []
+
+    def validate(self, attrs):
+        mon_hoc = attrs.get(
+            "mon_hoc",
+            self.instance.mon_hoc if self.instance else None,
+        )
+        mon_tien_quyet = attrs.get(
+            "mon_tien_quyet",
+            self.instance.mon_tien_quyet if self.instance else None,
+        )
+
+        if mon_hoc and mon_tien_quyet:
+            if mon_hoc.pk == mon_tien_quyet.pk:
+                raise serializers.ValidationError({
+                    "mon_tien_quyet": "Một môn học không thể là tiên quyết của chính nó."
+                })
+
+            quan_he_trung = MonTienQuyet.objects.filter(
+                mon_hoc=mon_hoc,
+                mon_tien_quyet=mon_tien_quyet,
+            )
+
+            if self.instance:
+                quan_he_trung = quan_he_trung.exclude(
+                    pk=self.instance.pk
+                )
+
+            if quan_he_trung.exists():
+                raise serializers.ValidationError({
+                    "mon_tien_quyet": "Quan hệ môn tiên quyết này đã tồn tại."
+                })
+
+        return attrs
 
 class LopHocPhanQuanTriSerializer(serializers.ModelSerializer):
     ten_mon = serializers.CharField(source="mon_hoc.ten_mon", read_only=True)

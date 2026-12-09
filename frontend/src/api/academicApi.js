@@ -117,6 +117,7 @@ export function layThongKeKetQuaDangKy(hocKyId) {
 
 const TAI_NGUYEN_QUAN_TRI = {
   monHoc: "mon-hoc",
+  monTienQuyet: "mon-tien-quyet",
   lopHocPhan: "lop-hoc-phan",
   giangVien: "giang-vien",
   phongHoc: "phong-hoc",

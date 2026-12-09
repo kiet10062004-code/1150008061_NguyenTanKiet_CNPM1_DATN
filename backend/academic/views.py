@@ -13,11 +13,11 @@ from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework import status
-from .models import MonHoc, PhuongAnThoiKhoaBieu, DangKy, LichSuHocTap, LopHocPhan, GiangVien, PhongHoc, SinhVien, HocKy, CanBoDaoTao
+from .models import MonHoc, MonTienQuyet, PhuongAnThoiKhoaBieu, DangKy, LichSuHocTap, LopHocPhan, GiangVien, PhongHoc, SinhVien, HocKy, CanBoDaoTao
 from .permissions import LaQuanTriVien, LaCanBoDaoTao, LaQuanTriHoacCanBoDaoTao
 from .serializers import (
     MonHocSerializer, DangKySerializer, ThongTinCaNhanSerializer,
-    PhongHocSerializer, MonHocQuanTriSerializer,
+    PhongHocSerializer, MonHocQuanTriSerializer, MonTienQuyetSerializer,
     LopHocPhanQuanTriSerializer, SinhVienQuanTriSerializer, GiangVienQuanTriSerializer,
     LopHocPhanSerializer, HocKySerializer, CanBoDaoTaoQuanTriSerializer, DangKyQuanTriSerializer,
 )
@@ -412,8 +412,10 @@ class DangKyViewSet(viewsets.ModelViewSet):
         ).exists():
             raise ValidationError(f"Bạn đã đăng ký một lớp khác của môn {lop.mon_hoc.ten_mon} trong học kỳ này.")
 
+        lich_su_rows = _ket_qua_lich_su(sv)
+
         lich_su_mon = [
-            row for row in _ket_qua_lich_su(sv)
+            row for row in lich_su_rows
             if row["mon_hoc"] == lop.mon_hoc_id
         ]
         da_dat_mon = any(row["da_dat"] is True for row in lich_su_mon)
@@ -433,7 +435,33 @@ class DangKyViewSet(viewsets.ModelViewSet):
             loai = "hoc_lai"
         else:
             loai = "hoc_moi"
+        mon_da_dat_ids = {
+            row["mon_hoc"]
+            for row in lich_su_rows
+            if row["da_dat"] is True
+        }
 
+        cac_dieu_kien = MonTienQuyet.objects.filter(
+            mon_hoc=lop.mon_hoc
+        ).select_related("mon_tien_quyet")
+
+        mon_con_thieu = [
+            dieu_kien.mon_tien_quyet
+            for dieu_kien in cac_dieu_kien
+            if dieu_kien.mon_tien_quyet_id not in mon_da_dat_ids
+        ]
+
+        if mon_con_thieu:
+            danh_sach_thieu = ", ".join(
+                f"{mon.ma_mon} - {mon.ten_mon}"
+                for mon in mon_con_thieu
+            )
+
+            raise ValidationError(
+                f"Chưa đủ điều kiện tiên quyết để đăng ký "
+                f"{lop.mon_hoc.ten_mon}. "
+                f"Bạn cần hoàn thành: {danh_sach_thieu}."
+            )
         if DangKy.objects.filter(lop_hoc_phan=lop).count() >= lop.si_so_toi_da:
             raise ValidationError(f"Lớp {lop.ma_lop} đã đầy, vui lòng chọn lớp khác.")
 
@@ -1152,7 +1180,28 @@ class MonHocQuanTriViewSet(XoaAnToanMixin, OptionalAdminPaginationMixin, viewset
     permission_classes = [LaCanBoDaoTao]
     search_fields = ["ma_mon", "ten_mon"]
     thong_bao_bao_ve = "Không thể xóa môn học đã có lớp học phần. Hãy xóa các lớp học phần của môn này trước (chỉ xóa được lớp chưa có sinh viên đăng ký)."
+class MonTienQuyetQuanTriViewSet(
+    OptionalAdminPaginationMixin,
+    viewsets.ModelViewSet,
+):
+    serializer_class = MonTienQuyetSerializer
+    permission_classes = [LaCanBoDaoTao]
 
+    search_fields = [
+        "mon_hoc__ma_mon",
+        "mon_hoc__ten_mon",
+        "mon_tien_quyet__ma_mon",
+        "mon_tien_quyet__ten_mon",
+    ]
+
+    def get_queryset(self):
+        return MonTienQuyet.objects.select_related(
+            "mon_hoc",
+            "mon_tien_quyet",
+        ).order_by(
+            "mon_hoc__ma_mon",
+            "mon_tien_quyet__ma_mon",
+        )
 
 class LopHocPhanQuanTriViewSet(XoaAnToanMixin, OptionalAdminPaginationMixin, viewsets.ModelViewSet):
     serializer_class = LopHocPhanQuanTriSerializer

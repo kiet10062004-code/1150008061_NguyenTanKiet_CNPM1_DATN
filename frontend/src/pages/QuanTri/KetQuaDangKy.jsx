@@ -162,7 +162,6 @@ export default function QuanTriKetQuaDangKy() {
     setTenHocKy(ten || `Hoc ky ${id}`);
     setTrang(1);
     setTuKhoa("");
-    setLocKetQua("tat_ca");
   }
 
   async function xuLyHuy(dk) {

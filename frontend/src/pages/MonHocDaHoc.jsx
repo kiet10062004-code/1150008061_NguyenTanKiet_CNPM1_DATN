@@ -164,12 +164,12 @@ export default function MonHocDaHoc() {
 
       {loi && <div className="alert" role="alert">{loi}</div>}
 
-      <div className="history-stats">
+      {/* <div className="history-stats">
         <div className="history-stat"><span>Tổng môn học</span><strong>{soMonKhacNhau}</strong></div>
         <div className="history-stat"><span>Tín chỉ đã đạt</span><strong>{tongTinChi}</strong></div>
         <div className="history-stat"><span>Môn có kết quả rớt</span><strong>{soMonRot}</strong></div>
         <div className="history-stat"><span>Chờ kết quả</span><strong>{soChoKetQua}</strong></div>
-      </div>
+      </div> */}
 
       <section className="panel history-panel">
         <div className="schedule-panel-heading history-panel-heading">

@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   layKetQuaDangKy,
-  layThongKeKetQuaDangKy,
   quanTriApi,
 } from "../../api/academicApi";
 import ChonHocKy from "../../components/ChonHocKy";
@@ -43,18 +42,41 @@ function thamSoLoc(tuKhoa) {
   };
 }
 
+function dinhDangNgayGioCSV(value) {
+  if (!value) return "";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "";
+
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+
+  const get = (type) =>
+    parts.find((p) => p.type === type)?.value || "";
+
+  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")}`;
+}
+
 function dongCSV(dk) {
   const lop = dk.lop_hoc_phan_detail || {};
 
   return [
-    dk.mssv,
-    dk.ten_sinh_vien,
     lop.ma_mon,
     lop.ten_mon,
+    dk.mssv,
+    dk.ten_sinh_vien,
     lop.ma_lop,
-    THU_TEN[lop.thu],
-    CA_TEN[lop.ca],
-    dk.ngay_dang_ky,
+    `${THU_TEN[lop.thu] || ""} - ${CA_TEN[lop.ca] || ""}`,
+    dinhDangNgayGioCSV(dk.ngay_dang_ky),
   ];
 }
 
@@ -63,10 +85,6 @@ export default function QuanTriKetQuaDangKy() {
   const [tenHocKy, setTenHocKy] = useState("");
   const [danhSach, setDanhSach] = useState([]);
   const [tongBanGhi, setTongBanGhi] = useState(0);
-
-  const [thongKe, setThongKe] = useState({
-    sinh_vien: 0,
-  });
 
   const [dangTai, setDangTai] = useState(false);
   const [dangXuat, setDangXuat] = useState(false);
@@ -83,7 +101,6 @@ export default function QuanTriKetQuaDangKy() {
     if (!hocKyId) {
       setDanhSach([]);
       setTongBanGhi(0);
-      setThongKe({ sinh_vien: 0 });
       setDangTai(false);
       return undefined;
     }
@@ -102,10 +119,10 @@ export default function QuanTriKetQuaDangKy() {
           page_size: String(kichThuoc),
         };
 
-        const [pageData, summary] = await Promise.all([
-          layKetQuaDangKy(hocKyId, params),
-          layThongKeKetQuaDangKy(hocKyId),
-        ]);
+        const pageData = await layKetQuaDangKy(
+          hocKyId,
+          params
+        );
 
         if (!alive || sequence !== requestSequence.current) return;
 
@@ -114,6 +131,7 @@ export default function QuanTriKetQuaDangKy() {
           : [];
 
         const count = Number(pageData?.count || 0);
+
         const pageCount = Math.max(
           1,
           Math.ceil(count / kichThuoc)
@@ -126,13 +144,11 @@ export default function QuanTriKetQuaDangKy() {
 
         setDanhSach(rows);
         setTongBanGhi(count);
-        setThongKe(summary || { sinh_vien: 0 });
       } catch (err) {
         if (alive && sequence === requestSequence.current) {
           setLoi(err.message || "Không tải được dữ liệu đăng ký.");
           setDanhSach([]);
           setTongBanGhi(0);
-          setThongKe({ sinh_vien: 0 });
         }
       } finally {
         if (alive && sequence === requestSequence.current) {
@@ -146,6 +162,7 @@ export default function QuanTriKetQuaDangKy() {
       window.clearTimeout(timer);
     };
   }, [hocKyId, trang, kichThuoc, tuKhoa, refreshKey]);
+
   function taoTenFileCSV(tenHocKy) {
     const tenAnToan = String(tenHocKy || "hoc-ky")
       .normalize("NFD")
@@ -157,6 +174,7 @@ export default function QuanTriKetQuaDangKy() {
 
     return `danh-sach-dang-ky-${tenAnToan || "hoc-ky"}.csv`;
   }
+
   function xuLyChonHocKy(id, ten) {
     setHocKyId(id);
     setTenHocKy(ten || `Hoc ky ${id}`);
@@ -203,7 +221,11 @@ export default function QuanTriKetQuaDangKy() {
         page: "1",
       };
 
-      const first = await layKetQuaDangKy(hocKyId, baseParams);
+      const first = await layKetQuaDangKy(
+        hocKyId,
+        baseParams
+      );
+
       const allRows = [...(first.results || [])];
 
       const count = Number(first.count || 0);
@@ -218,32 +240,73 @@ export default function QuanTriKetQuaDangKy() {
         allRows.push(...(data.results || []));
       }
 
+      const allRowsSapXep = [...allRows].sort((a, b) => {
+        const lopA = a.lop_hoc_phan_detail || {};
+        const lopB = b.lop_hoc_phan_detail || {};
+
+        const mon = String(lopA.ma_mon || "").localeCompare(
+          String(lopB.ma_mon || ""),
+          "vi",
+          { numeric: true }
+        );
+
+        if (mon !== 0) return mon;
+
+        const lop = String(lopA.ma_lop || "").localeCompare(
+          String(lopB.ma_lop || ""),
+          "vi",
+          { numeric: true }
+        );
+
+        if (lop !== 0) return lop;
+
+        const timeA = Date.parse(a.ngay_dang_ky) || 0;
+        const timeB = Date.parse(b.ngay_dang_ky) || 0;
+
+        return timeA - timeB;
+      });
+
       const headers = [
-        "MSSV",
-        "Sinh viên",
         "Mã môn",
         "Môn học",
-        "Mã lớp",
-        "Thứ",
-        "Ca",
+        "MSSV",
+        "Sinh viên",
+        "Lớp học phần",
+        "Lịch học",
         "Ngày đăng ký",
       ];
 
-      const csv =
+      const dongTong = [
+        "TỔNG LƯỢT ĐĂNG KÝ",
+        allRowsSapXep.length,
+        "",
+        "",
+        "",
+        "",
+        "",
+      ];
+
+      const csv = 
         "\uFEFF" +
-        [headers, ...allRows.map(dongCSV)]
-          .map((row) => row.map(csvCell).join(","))
+        [
+          dongTong,
+          [],
+          headers,
+          ...allRowsSapXep.map(dongCSV),
+        ]
+          .map((row) => row.map(csvCell).join(";"))
           .join("\r\n");
 
-      const url = URL.createObjectURL(
-        new Blob([csv], {
-          type: "text/csv;charset=utf-8;",
-        })
-      );
+      const blob = new Blob([csv], {
+        type: "text/csv;charset=utf-8;",
+      });
+
+      const url = URL.createObjectURL(blob);
 
       const a = document.createElement("a");
       a.href = url;
       a.download = taoTenFileCSV(tenHocKy);
+
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -262,6 +325,7 @@ export default function QuanTriKetQuaDangKy() {
   );
 
   const trangHieuLuc = Math.min(trang, tongTrang);
+
   const tu = tongBanGhi
     ? (trangHieuLuc - 1) * kichThuoc + 1
     : 0;
@@ -282,7 +346,11 @@ export default function QuanTriKetQuaDangKy() {
       <ChonHocKy onXem={xuLyChonHocKy} />
 
       {loi && (
-        <div className="alert" role="alert" style={{ marginBottom: 14 }}>
+        <div
+          className="alert"
+          role="alert"
+          style={{ marginBottom: 14 }}
+        >
           {loi}
         </div>
       )}
@@ -291,9 +359,9 @@ export default function QuanTriKetQuaDangKy() {
         <>
           <div className="history-stats result-stats">
             <div className="history-stat">
-              <span>Sinh viên đã đăng ký</span>
+              <span>Tổng lượt đăng ký</span>
               <strong>
-                {Number(thongKe.sinh_vien || 0).toLocaleString("vi-VN")}
+                {Number(tongBanGhi).toLocaleString("vi-VN")}
               </strong>
             </div>
           </div>
@@ -335,7 +403,9 @@ export default function QuanTriKetQuaDangKy() {
                   onClick={xuatCSV}
                   disabled={!tongBanGhi || dangXuat}
                 >
-                  {dangXuat ? "Đang xuất…" : "Xuất danh sách CSV"}
+                  {dangXuat
+                    ? "Đang xuất…"
+                    : "Xuất danh sách CSV"}
                 </button>
               </div>
             </div>
@@ -365,7 +435,9 @@ export default function QuanTriKetQuaDangKy() {
 
                       return (
                         <tr key={dk.id}>
-                          <td className="mono">{dk.mssv}</td>
+                          <td className="mono">
+                            {dk.mssv}
+                          </td>
 
                           <td>
                             <strong>{dk.ten_sinh_vien}</strong>
@@ -391,7 +463,9 @@ export default function QuanTriKetQuaDangKy() {
 
                           <td>
                             {dk.ngay_dang_ky
-                              ? new Date(dk.ngay_dang_ky).toLocaleString("vi-VN")
+                              ? new Date(
+                                  dk.ngay_dang_ky
+                                ).toLocaleString("vi-VN")
                               : "—"}
                           </td>
 
@@ -412,7 +486,10 @@ export default function QuanTriKetQuaDangKy() {
 
                     {!danhSach.length && (
                       <tr>
-                        <td colSpan={7} className="table-empty-cell">
+                        <td
+                          colSpan={7}
+                          className="table-empty-cell"
+                        >
                           {tongBanGhi
                             ? "Không có dữ liệu phù hợp với từ khóa."
                             : "Chưa có sinh viên đăng ký trong học kỳ này."}
@@ -462,7 +539,9 @@ export default function QuanTriKetQuaDangKy() {
                     type="button"
                     className="pagination-button"
                     disabled={trangHieuLuc <= 1}
-                    onClick={() => setTrang((p) => Math.max(1, p - 1))}
+                    onClick={() =>
+                      setTrang((p) => Math.max(1, p - 1))
+                    }
                   >
                     Trước
                   </button>
@@ -475,7 +554,9 @@ export default function QuanTriKetQuaDangKy() {
                     type="button"
                     className="pagination-button"
                     disabled={trangHieuLuc >= tongTrang}
-                    onClick={() => setTrang((p) => Math.min(tongTrang, p + 1))}
+                    onClick={() =>
+                      setTrang((p) => Math.min(tongTrang, p + 1))
+                    }
                   >
                     Sau
                   </button>
@@ -495,5 +576,5 @@ export default function QuanTriKetQuaDangKy() {
         </>
       )}
     </div>
-  ); 
+  );
 }

@@ -364,3 +364,8 @@ Frontend giao tiếp với Backend thông qua REST API, trao đổi dữ liệu 
 Backend chịu trách nhiệm xử lý nghiệp vụ đăng ký tín chỉ, kiểm tra điều kiện đăng ký, quản lý dữ liệu học vụ và cung cấp API cho Frontend.
 
 Chức năng tối ưu thời khóa biểu được xử lý trong ứng dụng `scheduler` thông qua Google OR-Tools CP-SAT.
+
+
+
+test_gv_001 -> 015 mk: TestGV2026!
+test_sv_001 -> 015 mk: TestSV2026! TestCB2026!

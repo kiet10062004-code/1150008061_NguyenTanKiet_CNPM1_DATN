@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import QuanTriTable from "../../components/QuanTriTable";
 import {
   quanTriApi,
@@ -40,6 +40,184 @@ function taoDongLop() {
     si_so_toi_da: "60",
     si_so_toi_thieu: "15",
   };
+}
+
+// Chuan hoa chuoi de tim kiem khong phan biet chu hoa, chu thuong va dau tieng Viet.
+function chuanHoaTimKiem(value) {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .toLocaleLowerCase("vi")
+    .trim();
+}
+
+// Dropdown co o tim kiem, dung cho mon hoc va phong hoc.
+function TimKiemDropdown({
+  options = [],
+  value = "",
+  onChange,
+  placeholder = "Nhap de tim kiem...",
+  emptyText = "Khong tim thay du lieu.",
+  required = false,
+  allowClear = false,
+  clearLabel = "-- Khong chon --",
+}) {
+  const [dangMo, setDangMo] = useState(false);
+  const [tuKhoa, setTuKhoa] = useState("");
+  const wrapperRef = useRef(null);
+
+  const tuyChonDaChon = useMemo(
+    () => options.find((item) => String(item.value) === String(value)),
+    [options, value]
+  );
+
+  const danhSachLoc = useMemo(() => {
+    const keyword = chuanHoaTimKiem(tuKhoa);
+    if (!keyword) return options;
+
+    return options.filter((item) =>
+      chuanHoaTimKiem(`${item.label} ${item.searchText || ""}`).includes(keyword)
+    );
+  }, [options, tuKhoa]);
+
+  useEffect(() => {
+    function xuLyClickBenNgoai(event) {
+      if (wrapperRef.current && !wrapperRef.current.contains(event.target)) {
+        setDangMo(false);
+        setTuKhoa("");
+      }
+    }
+
+    document.addEventListener("mousedown", xuLyClickBenNgoai);
+    return () => {
+      document.removeEventListener("mousedown", xuLyClickBenNgoai);
+    };
+  }, []);
+
+  function chonGiaTri(item) {
+    onChange(String(item.value ?? ""));
+    setTuKhoa("");
+    setDangMo(false);
+  }
+
+  function xuLyPhim(event) {
+    if (event.key === "Escape") {
+      setDangMo(false);
+      setTuKhoa("");
+      return;
+    }
+
+    if (event.key === "Enter" && dangMo) {
+      const tuongDoiChinhXac = danhSachLoc.find(
+        (item) => chuanHoaTimKiem(item.label) === chuanHoaTimKiem(tuKhoa)
+      );
+
+      if (tuongDoiChinhXac || danhSachLoc.length === 1) {
+        event.preventDefault();
+        chonGiaTri(tuongDoiChinhXac || danhSachLoc[0]);
+      }
+    }
+  }
+
+  const styleMenu = {
+    position: "absolute",
+    top: "calc(100% + 4px)",
+    left: 0,
+    right: 0,
+    maxHeight: 240,
+    overflowY: "auto",
+    background: "var(--surface, #ffffff)",
+    color: "var(--ink, #222222)",
+    border: "1px solid var(--line, #d1d5db)",
+    borderRadius: 8,
+    boxShadow: "0 6px 18px rgba(0, 0, 0, 0.14)",
+    zIndex: 3000,
+  };
+
+  const styleMuc = {
+    display: "block",
+    width: "100%",
+    padding: "10px 12px",
+    border: 0,
+    borderBottom: "1px solid var(--line, #eeeeee)",
+    textAlign: "left",
+    background: "transparent",
+    color: "var(--ink, #222222)",
+    cursor: "pointer",
+    fontSize: 14,
+  };
+
+  return (
+    <div ref={wrapperRef} style={{ position: "relative", width: "100%" }}>
+      <input
+        type="text"
+        value={dangMo ? tuKhoa : tuyChonDaChon?.label || ""}
+        placeholder={placeholder}
+        autoComplete="off"
+        required={required}
+        aria-label={placeholder}
+        aria-expanded={dangMo}
+        aria-autocomplete="list"
+        role="combobox"
+        onFocus={() => {
+          setTuKhoa("");
+          setDangMo(true);
+        }}
+        onChange={(event) => {
+          setTuKhoa(event.target.value);
+          setDangMo(true);
+          // Khi nguoi dung bat dau tim gia tri moi, bo gia tri cu de tranh gui nham ID cu.
+          if (value) onChange("");
+        }}
+        onKeyDown={xuLyPhim}
+        style={{ width: "100%", boxSizing: "border-box" }}
+      />
+
+      {dangMo && (
+        <div role="listbox" style={styleMenu}>
+          {allowClear && (
+            <button
+              type="button"
+              role="option"
+              aria-selected={!value}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => chonGiaTri({ value: "" })}
+              style={styleMuc}
+            >
+              {clearLabel}
+            </button>
+          )}
+
+          {danhSachLoc.length > 0 ? (
+            danhSachLoc.map((item) => {
+              const daChon = String(item.value) === String(value);
+              return (
+                <button
+                  key={item.value}
+                  type="button"
+                  role="option"
+                  aria-selected={daChon}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => chonGiaTri(item)}
+                  style={{
+                    ...styleMuc,
+                    background: daChon ? "rgba(59, 130, 246, 0.12)" : "transparent",
+                  }}
+                >
+                  {item.label}
+                </button>
+              );
+            })
+          ) : (
+            <div style={{ padding: 12, color: "var(--ink-soft, #777777)", fontSize: 13 }}>
+              {emptyText}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function QuanTriLopHocPhan() {
@@ -131,6 +309,39 @@ export default function QuanTriLopHocPhan() {
       String(hk.id) !== String(lopNguon?.hoc_ky)
   );
 
+  // Danh sach mon hoc, giang vien va phong hoc cho dropdown tim kiem.
+  const tuyChonMonHoc = useMemo(
+    () =>
+      danhSachMon.map((mon) => ({
+        value: String(mon.id),
+        label: `${mon.ma_mon || ""} - ${mon.ten_mon || ""}`,
+        searchText: `${mon.ma_mon || ""} ${mon.ten_mon || ""}`,
+      })),
+    [danhSachMon]
+  );
+
+  const tuyChonPhongHoc = useMemo(
+    () =>
+      danhSachPhong.map((phong) => ({
+        value: String(phong.id),
+        label: `${phong.ma_phong || ""} - ${phong.suc_chua ?? "—"} chỗ`,
+        searchText: `${phong.ma_phong || ""} ${phong.suc_chua ?? ""}`,
+      })),
+    [danhSachPhong]
+  );
+
+  const tuyChonGiangVien = useMemo(
+    () =>
+      danhSachGV.map((gv) => ({
+        value: String(gv.id),
+        label: gv.ma_gv
+          ? `${gv.ma_gv} - ${gv.ho_ten || ""}`
+          : (gv.ho_ten || `Giảng viên ${gv.id}`),
+        searchText: `${gv.ma_gv || ""} ${gv.ho_ten || ""}`,
+      })),
+    [danhSachGV]
+  );
+
   async function moFormTaoHangLoat() {
     const hocKyMacDinh =
       danhSachHocKy.find(
@@ -187,6 +398,36 @@ export default function QuanTriLopHocPhan() {
 
     if (!hocKyTao) {
       setLoiTaoHangLoat("Vui lòng chọn học kỳ.");
+      return;
+    }
+
+    const dongThieuMon = duLieuLop.findIndex(
+      (row) =>
+        !row.mon_hoc ||
+        !danhSachMon.some(
+          (mon) => String(mon.id) === String(row.mon_hoc)
+        )
+    );
+
+    if (dongThieuMon !== -1) {
+      setLoiTaoHangLoat(
+        `Vui lòng tìm và chọn môn học hợp lệ cho lớp ${dongThieuMon + 1}.`
+      );
+      return;
+    }
+
+    const dongPhongKhongHopLe = duLieuLop.findIndex(
+      (row) =>
+        row.phong_hoc &&
+        !danhSachPhong.some(
+          (phong) => String(phong.id) === String(row.phong_hoc)
+        )
+    );
+
+    if (dongPhongKhongHopLe !== -1) {
+      setLoiTaoHangLoat(
+        `Phòng học của lớp ${dongPhongKhongHopLe + 1} không hợp lệ. Vui lòng chọn lại.`
+      );
       return;
     }
 
@@ -641,88 +882,45 @@ export default function QuanTriLopHocPhan() {
                   <div className="field">
                     <label>Môn học</label>
 
-                    <select
+                    <TimKiemDropdown
+                      options={tuyChonMonHoc}
                       value={row.mon_hoc}
-                      onChange={(e) =>
-                        capNhatDongLop(
-                          index,
-                          "mon_hoc",
-                          e.target.value
-                        )
-                      }
+                      placeholder="Tìm theo mã hoặc tên môn học..."
+                      emptyText="Không tìm thấy môn học."
                       required
-                    >
-                      <option value="">
-                        -- Chọn môn học --
-                      </option>
-
-                      {danhSachMon.map((mon) => (
-                        <option
-                          key={mon.id}
-                          value={mon.id}
-                        >
-                          {mon.ma_mon} - {mon.ten_mon}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(value) =>
+                        capNhatDongLop(index, "mon_hoc", value)
+                      }
+                    />
                   </div>
 
                   <div className="field">
                     <label>Giảng viên</label>
 
-                    <select
+                    <TimKiemDropdown
+                      options={tuyChonGiangVien}
                       value={row.giang_vien}
-                      onChange={(e) =>
-                        capNhatDongLop(
-                          index,
-                          "giang_vien",
-                          e.target.value
-                        )
+                      placeholder="Tìm theo mã hoặc họ tên giảng viên..."
+                      emptyText="Không tìm thấy giảng viên."
+                      onChange={(value) =>
+                        capNhatDongLop(index, "giang_vien", value)
                       }
-                    >
-                      <option value="">
-                        -- Chưa phân công --
-                      </option>
-
-                      {danhSachGV.map((gv) => (
-                        <option
-                          key={gv.id}
-                          value={gv.id}
-                        >
-                          {gv.ma_gv} - {gv.ho_ten}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
 
-                  <div className="field">
-                    <label>Phòng học</label>
+                    <div className="field">
+                      <label>Phòng học</label>
 
-                    <select
-                      value={row.phong_hoc}
-                      onChange={(e) =>
-                        capNhatDongLop(
-                          index,
-                          "phong_hoc",
-                          e.target.value
-                        )
-                      }
-                    >
-                      <option value="">
-                        -- Chọn phòng --
-                      </option>
-
-                      {danhSachPhong.map((phong) => (
-                        <option
-                          key={phong.id}
-                          value={phong.id}
-                        >
-                          {phong.ma_phong} -{" "}
-                          {phong.suc_chua} chỗ
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                      <TimKiemDropdown
+                        options={tuyChonPhongHoc}
+                        value={row.phong_hoc}
+                        placeholder="Tìm theo mã phòng..."
+                        emptyText="Không tìm thấy phòng học."
+                        onChange={(value) =>
+                          capNhatDongLop(index, "phong_hoc", value)
+                        }
+                      />
+                    </div>
 
                   <div className="field">
                     <label>Thứ học</label>

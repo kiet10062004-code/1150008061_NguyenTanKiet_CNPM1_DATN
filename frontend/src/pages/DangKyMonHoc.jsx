@@ -512,9 +512,39 @@ export default function DangKyMonHoc() {
                 ))}
               </div>
             )}
+            <div className="planner-divider" />
+
+            <div className="panel-step-heading">
+              <h2>Ưu tiên buổi học</h2>
+            </div>
+
+            <div className="field">
+              <label htmlFor="uu-tien-buoi">
+                Chọn buổi học mong muốn
+              </label>
+
+              <select
+                id="uu-tien-buoi"
+                className="filter-select"
+                value={uuTienBuoi}
+                onChange={(e) => {
+                  setUuTienBuoi(e.target.value);
+                  setLoi(null);
+                  xoaKetQuaCu();
+                }}
+              >
+                <option value="">Không ưu tiên</option>
+                <option value="sang">Ưu tiên buổi sáng</option>
+                <option value="chieu">Ưu tiên buổi chiều</option>
+              </select>
+
+            </div>
 
             <div className="planner-divider" />
-            <div className="panel-step-heading"><h2>Khung giờ muốn tránh</h2></div>
+
+            <div className="panel-step-heading">
+              <h2>Khung giờ muốn tránh</h2>
+            </div>
             <div className="slot-grid" role="group" aria-label="Chọn các ca không muốn học">
               <div />
               {THU_HOC_TRONG_TUAN.map((thu) => <div key={thu} className="slot-header">{THU_TEN[thu]}</div>)}

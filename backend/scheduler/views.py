@@ -24,8 +24,6 @@ def goi_y_thoi_khoa_bieu(request):
 
     user = request.user
     if not hasattr(user, "sinhvien"):
-        # Không dùng trạng thái INFEASIBLE (HTTP 200) cho lỗi phân quyền;
-        # đây là lỗi quyền truy cập, không phải kết quả của mô hình CP-SAT.
         return Response({"detail": "Chỉ tài khoản sinh viên mới dùng được chức năng này."}, status=403)
 
     hoc_ky = HocKy.objects.filter(dang_mo_dang_ky=True).first()
@@ -35,7 +33,6 @@ def goi_y_thoi_khoa_bieu(request):
     ma_mon_list = request.data.get("ma_mon_list", [])
     if not isinstance(ma_mon_list, list):
         return _tu_choi("ma_mon_list phải là danh sách mã môn học.")
-    # Chuẩn hóa đầu vào để không vô tình bắt CP-SAT chọn hai lớp cho cùng một môn.
     ma_mon_list = list(dict.fromkeys(str(m).strip() for m in ma_mon_list if str(m).strip()))
     if not ma_mon_list:
         return _tu_choi("Hãy chọn ít nhất một môn học trước khi tạo thời khóa biểu.")
@@ -55,8 +52,6 @@ def goi_y_thoi_khoa_bieu(request):
     uu_tien_buoi = request.data.get("uu_tien_buoi") or None
     if uu_tien_buoi not in (None, "sang", "chieu"):
         return _tu_choi("uu_tien_buoi chỉ nhận 'sang', 'chieu' hoặc null.")
-
-    # Các lớp sinh viên ĐÃ đăng ký trong học kỳ này: giữ nguyên, phương án mới phải né
     da_dang_ky = list(
         DangKy.objects.filter(
             sinh_vien=user.sinhvien, lop_hoc_phan__hoc_ky=hoc_ky, lop_hoc_phan__da_huy=False

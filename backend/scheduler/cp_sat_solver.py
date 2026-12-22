@@ -1,18 +1,3 @@
-"""Tối ưu thời khóa biểu cá nhân bằng Google OR-Tools CP-SAT.
-
-Ràng buộc cứng:
-- Mỗi môn đã chọn phải có đúng một lớp học phần.
-- Sinh viên không thể học hai lớp trong cùng ô (thứ, ca).
-
-Hàm mục tiêu được tối ưu theo thứ tự ưu tiên (lexicographic):
-1) Ít ngày phải đến trường nhất.
-2) Ít ca trống giữa các ca học nhất.
-3) Ít lớp nằm ngoài buổi học được ưu tiên nhất.
-
-Các trọng số được tính theo số môn để một tiêu chí ưu tiên cao hơn luôn lấn át
-mọi kết hợp của các tiêu chí ưu tiên thấp hơn. Phương án chỉ xét lịch từ Thứ 2 đến Thứ 6. Hàm trả về các phương án khác nhau,
-điểm số và chỉ số giải thích để giao diện có thể so sánh kết quả.
-"""
 import time
 from collections import defaultdict
 
@@ -24,7 +9,7 @@ CHIEU = (3, 4)
 SO_NGAY_TOI_DA = 5
 SO_KHOANG_TRONG_TOI_DA_MOI_NGAY = 2
 THOI_GIAN_TOI_DA_MOI_LAN = 3.0  
-SO_PHUONG_AN_TOI_DA = 5
+SO_PHUONG_AN_TOI_DA = 3
 
 
 def _ket_qua_loi(trang_thai, chi_tiet, thoi_gian=0.0):
@@ -193,7 +178,6 @@ def tim_to_hop_toi_uu(danh_sach_mon, uu_tien_buoi=None, so_phuong_an=3):
             break
         solver = cp_model.CpSolver()
         solver.parameters.max_time_in_seconds = max(0.02, thoi_gian_con)
-        # Một worker + seed cố định giúp kết quả dễ tái tạo hơn khi demo/kiểm thử.
         solver.parameters.num_search_workers = 1
         solver.parameters.random_seed = 2026
         trang_thai = solver.solve(model)

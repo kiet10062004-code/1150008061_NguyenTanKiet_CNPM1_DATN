@@ -375,7 +375,23 @@ class MonTienQuyetSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({
                     "mon_tien_quyet": "Quan hệ môn tiên quyết này đã tồn tại."
                 })
-
+                        # Chặn vòng lặp môn tiên quyết
+            cac_quan_he = MonTienQuyet.objects.all()
+            if self.instance:
+                cac_quan_he = cac_quan_he.exclude(pk=self.instance.pk)
+            can_xet, da_xet = [mon_tien_quyet.pk], set()
+            while can_xet:
+                mon_id = can_xet.pop()
+                if mon_id == mon_hoc.pk:
+                    raise serializers.ValidationError({
+                        "mon_tien_quyet": "Không thể thêm vì sẽ tạo vòng lặp môn tiên quyết."
+                    })
+                if mon_id not in da_xet:
+                    da_xet.add(mon_id)
+                    can_xet.extend(
+                        cac_quan_he.filter(mon_hoc_id=mon_id)
+                        .values_list("mon_tien_quyet_id", flat=True)
+                    )
         return attrs
 
 class LopHocPhanQuanTriSerializer(serializers.ModelSerializer):

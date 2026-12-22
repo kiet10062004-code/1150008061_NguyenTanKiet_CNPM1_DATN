@@ -81,7 +81,7 @@ export default function QuanTriTable({
     return () => { dung = true; };
   }, [loai]);
 
-  useEffect(() => setTrang(1), [tuKhoa, kichThuocTrang, loai]);
+  useEffect(() => setTrang(1), [tuKhoa, kichThuocTrang, loai, queryKey]);
 
   useEffect(() => {
     const timer = setTimeout(() => taiDanhSach(trang, tuKhoa, kichThuocTrang), tuKhoa ? 250 : 0);

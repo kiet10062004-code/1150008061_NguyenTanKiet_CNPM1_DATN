@@ -131,7 +131,7 @@ export default function QuanTriLopHocPhan() {
       String(hk.id) !== String(lopNguon?.hoc_ky)
   );
 
-  function moFormTaoHangLoat() {
+  async function moFormTaoHangLoat() {
     const hocKyMacDinh =
       danhSachHocKy.find(
         (hk) =>
@@ -146,6 +146,18 @@ export default function QuanTriLopHocPhan() {
     setDuLieuLop([taoDongLop()]);
     setLoiTaoHangLoat("");
     setMoTaoHangLoat(true);
+
+    try {
+      const response = await quanTriApi.layDanhSach("monHoc");
+
+      const danhSachMoi = Array.isArray(response)
+        ? response
+        : response?.results || [];
+
+      setDanhSachMon(danhSachMoi);
+    } catch (error) {
+      console.error("Lỗi tải lại danh sách môn học:", error);
+    }
   }
 
   function thayDoiSoLuong(value) {

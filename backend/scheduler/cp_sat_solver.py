@@ -23,7 +23,7 @@ SANG = (1, 2)
 CHIEU = (3, 4)
 SO_NGAY_TOI_DA = 5
 SO_KHOANG_TRONG_TOI_DA_MOI_NGAY = 2
-THOI_GIAN_TOI_DA_MOI_LAN = 3.0  # ngân sách tổng cho tối đa K phương án
+THOI_GIAN_TOI_DA_MOI_LAN = 3.0  
 SO_PHUONG_AN_TOI_DA = 5
 
 
@@ -39,7 +39,6 @@ def _ket_qua_loi(trang_thai, chi_tiet, thoi_gian=0.0):
 
 
 def _thong_ke(lop_chon, uu_tien_buoi=None):
-    """Tính các chỉ số từ kết quả thực tế, không lấy suy đoán từ hàm mục tiêu."""
     theo_ngay = defaultdict(list)
     for lop in lop_chon.values():
         theo_ngay[lop["thu"]].append(lop["ca"])
@@ -49,7 +48,6 @@ def _thong_ke(lop_chon, uu_tien_buoi=None):
         cac_ca.sort()
         so_khoang_trong += sum(b - a - 1 for a, b in zip(cac_ca, cac_ca[1:]))
 
-    # None = người dùng không chọn buổi ưu tiên; tránh hiển thị sai thành "0 ca ngoài ưu tiên".
     so_ca_khong_uu_tien = None
     if uu_tien_buoi == "sang":
         so_ca_khong_uu_tien = sum(lop["ca"] in CHIEU for lop in lop_chon.values())

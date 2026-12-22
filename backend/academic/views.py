@@ -147,9 +147,11 @@ class OptionalAdminPaginationMixin:
     filter_backends = [SearchFilter]
 
     def list(self, request, *args, **kwargs):
-        if request.query_params.get("paginate") != "1":
-            return super().list(request, *args, **kwargs)
         queryset = self.filter_queryset(self.get_queryset())
+        if request.query_params.get("paginate") != "1":
+            # Danh sách cho dropdown: trả về đầy đủ, không phân trang
+            serializer = self.get_serializer(queryset, many=True)
+            return Response(serializer.data)
         page = self.paginate_queryset(queryset)
         serializer = self.get_serializer(page, many=True)
         return self.get_paginated_response(serializer.data)
@@ -282,7 +284,8 @@ def _ket_qua_lich_su(sinh_vien, hoc_ky_id=None, chi_chua_xac_dinh=False):
 def tinh_trang_thai_hoc_sinh_vien(sinh_vien):
     """Tổng hợp trạng thái môn từ lịch sử độc lập và DangKy cũ, chỉ đọc lịch sử một lần."""
     ket_qua = {}
-    for row in _ket_qua_lich_su(sinh_vien):
+    rows = _ket_qua_lich_su(sinh_vien)
+    for row in rows:
         mon_id, da_dat = row["mon_hoc"], row["da_dat"]
         hien_tai = ket_qua.get(mon_id)
         if da_dat is True:
@@ -291,6 +294,10 @@ def tinh_trang_thai_hoc_sinh_vien(sinh_vien):
             ket_qua[mon_id] = "hoc_lai"
         elif da_dat is None and hien_tai is None:
             ket_qua[mon_id] = "cho_ket_qua"
+    # Từng rớt và đang chờ điểm học lại: vẫn là chờ kết quả
+    for row in rows:
+        if row["da_dat"] is None and ket_qua.get(row["mon_hoc"]) != "cai_thien":
+            ket_qua[row["mon_hoc"]] = "cho_ket_qua"
     return ket_qua
 
 
@@ -421,7 +428,7 @@ class DangKyViewSet(viewsets.ModelViewSet):
         da_dat_mon = any(row["da_dat"] is True for row in lich_su_mon)
         rot_mon = any(row["da_dat"] is False for row in lich_su_mon)
         dang_cho_ket_qua = any(row["da_dat"] is None for row in lich_su_mon)
-        if dang_cho_ket_qua and not da_dat_mon and not rot_mon:
+        if dang_cho_ket_qua:
             raise ValidationError(
                 f"Môn {lop.mon_hoc.ten_mon} đang chờ kết quả học tập; vui lòng chờ cập nhật kết quả trước khi đăng ký lại."
             )
@@ -576,6 +583,13 @@ def _du_lieu_phuong_an(plan):
             trang_thai_sv[mon_id] = "hoc_lai"
         elif da_dat is None and trang_thai is None:
             trang_thai_sv[mon_id] = "cho_ket_qua"
+        mon_dang_cho = {row["mon_hoc"] for row in lich_su_rows if row["da_dat"] is None}
+    mon_da_dat = {row["mon_hoc"] for row in lich_su_rows if row["da_dat"] is True}
+    thieu_tien_quyet = set(
+        MonTienQuyet.objects.filter(mon_hoc_id__in=[lop.mon_hoc_id for lop in theo_id.values()])
+        .exclude(mon_tien_quyet_id__in=mon_da_dat)
+        .values_list("mon_hoc_id", flat=True)
+    )        
     for lop_id in ids:
         lop = theo_id.get(lop_id)
         if not lop:
@@ -603,7 +617,7 @@ def _du_lieu_phuong_an(plan):
         # Đồng bộ các quy tắc trạng thái học mà không gọi validator truy vấn DB lặp
         # cho từng lớp trong mỗi phương án được liệt kê.
         trang_thai = trang_thai_sv.get(mon.id, "hoc_moi")
-        if trang_thai == "cho_ket_qua":
+        if mon.id in mon_dang_cho or mon.id in thieu_tien_quyet:
             hop_le = False
         if trang_thai == "cai_thien" and plan.hoc_ky and not plan.hoc_ky.cho_phep_cai_thien:
             hop_le = False

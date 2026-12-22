@@ -3,9 +3,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from django.db.models import Count
 
-from academic.models import MonHoc, HocKy, LopHocPhan, DangKy
+from academic.models import MonHoc, HocKy, LopHocPhan, DangKy, MonTienQuyet
 from academic.views import (
-    xu_ly_hoc_ky_qua_han, tinh_trang_thai_hoc,
+    xu_ly_hoc_ky_qua_han, tinh_trang_thai_hoc, _ket_qua_lich_su,
 )
 from .cp_sat_solver import tim_to_hop_toi_uu
 
@@ -40,6 +40,9 @@ def goi_y_thoi_khoa_bieu(request):
     if not ma_mon_list:
         return _tu_choi("Hãy chọn ít nhất một môn học trước khi tạo thời khóa biểu.")
     trang_thai_map = tinh_trang_thai_hoc(user)
+    mon_cho_diem = {r["mon_hoc"] for r in _ket_qua_lich_su(user.sinhvien) if r["da_dat"] is None}
+    mon_da_dat = {mon_id for mon_id, tt in trang_thai_map.items() if tt == "cai_thien"}
+    loi_tien_quyet = []
     raw_o_khong_muon = request.data.get("o_khong_muon", [])
     if not isinstance(raw_o_khong_muon, list) or any(not isinstance(o, dict) for o in raw_o_khong_muon):
         return _tu_choi("o_khong_muon phải là danh sách các cặp thứ/ca.")
@@ -80,8 +83,14 @@ def goi_y_thoi_khoa_bieu(request):
         if trang_thai_map.get(mon.id) == "cai_thien" and not hoc_ky.cho_phep_cai_thien:
             mon_da_dat_khong_duoc_hoc_lai.append(mon.ten_mon)
             continue
-        if trang_thai_map.get(mon.id) == "cho_ket_qua":
+        if mon.id in mon_cho_diem:
             mon_dang_cho_ket_qua.append(mon.ten_mon)
+            continue
+        con_thieu = MonTienQuyet.objects.filter(mon_hoc=mon).exclude(
+            mon_tien_quyet_id__in=mon_da_dat
+        ).values_list("mon_tien_quyet__ten_mon", flat=True)
+        if con_thieu:
+            loi_tien_quyet.append(f"{mon.ten_mon} (cần hoàn thành: {', '.join(con_thieu)})")
             continue
         cac_lop = [
             {"id": lop.id, "ma_lop": lop.ma_lop, "ma_mon": mon.ma_mon, "ten_mon": mon.ten_mon, "so_tin_chi": mon.so_tin_chi, "thu": lop.thu, "ca": lop.ca}
@@ -104,6 +113,8 @@ def goi_y_thoi_khoa_bieu(request):
         return _tu_choi("Học kỳ hiện tại không cho phép học cải thiện các môn đã đạt: " + ", ".join(mon_da_dat_khong_duoc_hoc_lai))
     if mon_dang_cho_ket_qua:
         return _tu_choi("Chưa thể gợi ý các môn đang chờ cập nhật kết quả: " + ", ".join(mon_dang_cho_ket_qua))
+    if loi_tien_quyet:
+        return _tu_choi("Chưa đủ điều kiện tiên quyết: " + "; ".join(loi_tien_quyet))
     if mon_het_lop:
         return _tu_choi(
             "Các môn sau không còn lớp phù hợp từ Thứ 2 đến Thứ 6 (hết chỗ, trùng lớp bạn đã đăng ký "

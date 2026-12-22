@@ -43,6 +43,12 @@ function veTrangDangNhap() {
   if (window.location.pathname !== "/login") window.location.href = "/login";
 }
 
+function gomLoi(loi) {
+  if (loi == null) return [];
+  if (typeof loi !== "object") return [String(loi)];
+  return Object.values(loi).flatMap(gomLoi);
+}
+
 export async function apiClient(endpoint, options = {}, daThuLai = false) {
   const token = localStorage.getItem("access_token");
 
@@ -64,11 +70,9 @@ export async function apiClient(endpoint, options = {}, daThuLai = false) {
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
-    const thongDiepLoi =
-      errorBody.detail ||
-      (Array.isArray(errorBody) ? errorBody.join(", ") : null) ||
-      (typeof errorBody === "object" ? Object.values(errorBody).flat().join(", ") : null) ||
-      `Lỗi API: ${response.status}`;
+    const thongDiepLoi = errorBody.loi
+      ? `Lớp thứ ${errorBody.dong}: ${gomLoi(errorBody.loi).join(", ")}`
+      : gomLoi(errorBody.detail || errorBody).join(", ") || `Lỗi API: ${response.status}`;
     throw new Error(thongDiepLoi);
   }
 
